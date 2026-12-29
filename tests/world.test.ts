@@ -1,0 +1,551 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeCameraX,
+  getMaxJumpReachTiles,
+  parseLevel,
+  shouldWakeEnemy,
+} from '../src/game/level';
+import { CAMPAIGN_STAGES } from '../src/game/levels/campaign';
+import {
+  createInitialWorldState,
+  startStage,
+  stepWorld,
+  togglePause,
+} from '../src/game/world';
+import {
+  CAMERA_ARENA_TRIGGER_OFFSET,
+  CAMERA_LEAD_X,
+  CAMERA_SMOOTH_FACTOR,
+  ENEMY_WAKE_MARGIN,
+  LEVEL_HEIGHT_TILES,
+  STAGE_IDS,
+  type ParsedLevel,
+  type StageDefinition,
+  type WorldState,
+} from '../src/game/worldTypes';
+import { HERO_HITBOX_LV1 } from '../src/game/gameTypes';
+import { createDefaultSaveData } from '../src/engine/storage';
+import {
+  FIXED_DT,
+  TILE_SIZE,
+  TileType,
+  VIEWPORT_WIDTH,
+  type InputState,
+  type SaveData,
+} from '../src/engine/types';
+
+const IDLE_INPUT: InputState = Object.freeze({
+  left: false,
+  right: false,
+  jumpHeld: false,
+  jumpPressed: false,
+  actionHeld: false,
+  actionPressed: false,
+});
+
+function isSolidTile(tile: TileType): boolean {
+  return (
+    tile === TileType.Solid ||
+    tile === TileType.CrackedBrick ||
+    tile === TileType.SupplyBlock ||
+    tile === TileType.UsedBlock
+  );
+}
+
+function makeSimpleStageDef(overrides: Partial<StageDefinition> = {}): StageDefinition {
+  const rows = Array.from({ length: LEVEL_HEIGHT_TILES }, (_, r) =>
+    r === LEVEL_HEIGHT_TILES - 1 ? '#'.repeat(30) : '.'.repeat(30),
+  );
+  return {
+    id: 'route_wei',
+    title: 'Test Stage',
+    defaultFaction: 'wei',
+    theme: 'dusk_wilds',
+    rows,
+    heroStart: { x: 32, y: (LEVEL_HEIGHT_TILES - 2) * TILE_SIZE },
+    arenaLockX: null,
+    secretId: null,
+    secretPos: null,
+    enemies: [],
+    platforms: [],
+    powerUps: [],
+    boss: null,
+    diaoChan: null,
+    ...overrides,
+  };
+}
+
+function findTileCoords(level: ParsedLevel, target: TileType): { col: number; row: number } | null {
+  for (let row = 0; row < level.rows; row++) {
+    for (let col = 0; col < level.cols; col++) {
+      if (level.grid.getTile(col, row) === target) {
+        return { col, row };
+      }
+    }
+  }
+  return null;
+}
+
+function makeUnlockedSave(overrides: Partial<SaveData> = {}): SaveData {
+  const base = createDefaultSaveData();
+  return {
+    ...base,
+    routesCleared: { wei: true, shu: true, wu: true },
+    stage4Unlocked: true,
+    ...overrides,
+  };
+}
+
+describe('Level Parser, Camera, Enemy Wake & Jump Reachability', () => {
+  it('parses a valid 15-row uniform ASCII level and returns TileType.Empty out of bounds', () => {
+    const def = makeSimpleStageDef();
+    const level = parseLevel(def);
+
+    expect(level.cols).toBe(30);
+    expect(level.rows).toBe(LEVEL_HEIGHT_TILES);
+    expect(level.pixelWidth).toBe(30 * TILE_SIZE);
+    expect(level.pixelHeight).toBe(LEVEL_HEIGHT_TILES * TILE_SIZE);
+    expect(level.grid.getTile(0, LEVEL_HEIGHT_TILES - 1)).toBe(TileType.Solid);
+    expect(level.grid.getTile(0, 0)).toBe(TileType.Empty);
+
+    // Out-of-bounds queries must safely return TileType.Empty
+    expect(level.grid.getTile(-1, 0)).toBe(TileType.Empty);
+    expect(level.grid.getTile(0, -1)).toBe(TileType.Empty);
+    expect(level.grid.getTile(30, 0)).toBe(TileType.Empty);
+    expect(level.grid.getTile(0, LEVEL_HEIGHT_TILES)).toBe(TileType.Empty);
+  });
+
+  it('rejects invalid row counts, non-uniform row widths, and unknown ASCII characters', () => {
+    const shortDef = makeSimpleStageDef({ rows: ['#'.repeat(20), '.'.repeat(20)] });
+    expect(() => parseLevel(shortDef)).toThrow();
+
+    const jaggedRows = Array.from({ length: LEVEL_HEIGHT_TILES }, (_, r) =>
+      r === 5 ? '.'.repeat(18) : '.'.repeat(20),
+    );
+    expect(() => parseLevel(makeSimpleStageDef({ rows: jaggedRows }))).toThrow();
+
+    const unknownRows = Array.from({ length: LEVEL_HEIGHT_TILES }, () => '.'.repeat(20));
+    unknownRows[2] = '....Z...............';
+    expect(() => parseLevel(makeSimpleStageDef({ rows: unknownRows }))).toThrow();
+  });
+
+  it('computes shouldWakeEnemy boundary at cameraX + 426 + 32', () => {
+    const cameraX = 120;
+    const boundary = cameraX + VIEWPORT_WIDTH + ENEMY_WAKE_MARGIN;
+    expect(boundary).toBe(120 + 426 + 32);
+
+    expect(shouldWakeEnemy(boundary - 1, cameraX)).toBe(true);
+    expect(shouldWakeEnemy(boundary, cameraX)).toBe(true);
+    expect(shouldWakeEnemy(boundary + 1, cameraX)).toBe(false);
+  });
+
+  it('computes computeCameraX with smooth follow, clamping, and arenaLockX lock', () => {
+    const levelWidth = 1600;
+    const maxCam = levelWidth - VIEWPORT_WIDTH;
+
+    // Smooth follow toward heroX - CAMERA_LEAD_X
+    const followed = computeCameraX(100, 360, levelWidth, null);
+    const expectedTarget = 360 - CAMERA_LEAD_X; // 200
+    expect(followed).toBeCloseTo(100 + (expectedTarget - 100) * CAMERA_SMOOTH_FACTOR, 5);
+
+    // Clamps to [0, maxCam]
+    expect(computeCameraX(0, 10, levelWidth, null)).toBe(0);
+    expect(computeCameraX(maxCam, levelWidth + 200, levelWidth, null)).toBe(maxCam);
+
+    // Locks at arenaLockX once hero crosses arenaLockX + CAMERA_ARENA_TRIGGER_OFFSET
+    const arenaLockX = 900;
+    const locked = computeCameraX(
+      arenaLockX - 20,
+      arenaLockX + CAMERA_ARENA_TRIGGER_OFFSET + 10,
+      levelWidth,
+      arenaLockX,
+    );
+    expect(locked).toBe(arenaLockX);
+  });
+
+  it('returns { maxHeightTiles: 3, maxHorizontalTiles: 6 } from getMaxJumpReachTiles()', () => {
+    expect(getMaxJumpReachTiles()).toEqual({
+      maxHeightTiles: 3,
+      maxHorizontalTiles: 6,
+    });
+  });
+
+  it('validates all 4 CAMPAIGN_STAGES parse cleanly with valid heroStart, required landmarks/secrets, and reachable pitfall gaps', () => {
+    const { maxHorizontalTiles } = getMaxJumpReachTiles();
+
+    for (const stageId of STAGE_IDS) {
+      const def = CAMPAIGN_STAGES[stageId];
+      expect(def).toBeDefined();
+
+      const level = parseLevel(def);
+      expect(level.rows).toBe(LEVEL_HEIGHT_TILES);
+      expect(level.cols).toBeGreaterThanOrEqual(30);
+
+      // heroStart must not overlap any solid tile
+      const minCol = Math.floor(level.heroStart.x / TILE_SIZE);
+      const maxCol = Math.floor((level.heroStart.x + HERO_HITBOX_LV1.w - 1e-6) / TILE_SIZE);
+      const minRow = Math.floor(level.heroStart.y / TILE_SIZE);
+      const maxRow = Math.floor((level.heroStart.y + HERO_HITBOX_LV1.h - 1e-6) / TILE_SIZE);
+      for (let r = minRow; r <= maxRow; r++) {
+        for (let c = minCol; c <= maxCol; c++) {
+          expect(isSolidTile(level.grid.getTile(c, r))).toBe(false);
+        }
+      }
+
+      // Every unbridged bottom-row pitfall gap must be <= maxHorizontalTiles (6)
+      const bottomRow = level.rows - 1;
+      let currentGap = 0;
+      let maxGap = 0;
+      for (let col = 0; col < level.cols; col++) {
+        const bottomTile = level.grid.getTile(col, bottomRow);
+        const isBottomPit = bottomTile === TileType.Empty || bottomTile === TileType.Lava;
+
+        let hasBridgeOrFloor = false;
+        if (!isBottomPit) {
+          hasBridgeOrFloor = true;
+        } else {
+          // Check for any walkable solid bridge in rows 8..14
+          for (let r = 8; r <= bottomRow; r++) {
+            if (isSolidTile(level.grid.getTile(col, r))) {
+              hasBridgeOrFloor = true;
+              break;
+            }
+          }
+          // Check if a moving platform spans this column
+          if (!hasBridgeOrFloor) {
+            const colLeft = col * TILE_SIZE;
+            const colRight = colLeft + TILE_SIZE;
+            for (const p of level.platforms) {
+              const spanStart = p.x;
+              const spanEnd = p.x + p.w + (p.axis === 'x' ? p.range : 0);
+              if (spanEnd > colLeft && spanStart < colRight) {
+                hasBridgeOrFloor = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (hasBridgeOrFloor) {
+          currentGap = 0;
+        } else {
+          currentGap += 1;
+          if (currentGap > maxGap) {
+            maxGap = currentGap;
+          }
+        }
+      }
+      expect(maxGap).toBeLessThanOrEqual(maxHorizontalTiles);
+    }
+
+    // Stage-specific required landmarks & secrets
+    const wei = parseLevel(CAMPAIGN_STAGES.route_wei);
+    expect(findTileCoords(wei, TileType.InvisibleSecretBlock)).not.toBeNull();
+    expect(wei.secretId).toBe('sevenStarBlade');
+    expect(wei.secretPos).not.toBeNull();
+    expect(findTileCoords(wei, TileType.Flagpole)).not.toBeNull();
+
+    const wu = parseLevel(CAMPAIGN_STAGES.route_wu);
+    expect(findTileCoords(wu, TileType.DryWellPortal)).not.toBeNull();
+    expect(wu.secretId).toBe('imperialSeal');
+    expect(wu.secretPos).not.toBeNull();
+    expect(wu.boss?.id).toBe('huaxiong');
+
+    const shu = parseLevel(CAMPAIGN_STAGES.route_shu);
+    expect(shu.secretId).toBe('chainLetter');
+    expect(shu.secretPos).not.toBeNull();
+    expect(shu.boss?.id).toBe('lubu');
+
+    const stage4 = parseLevel(CAMPAIGN_STAGES.stage4_luoyang);
+    expect(stage4.diaoChan).not.toBeNull();
+    expect(stage4.boss?.id).toBe('dongzhuo');
+    expect(findTileCoords(stage4, TileType.BridgeSwitch)).not.toBeNull();
+    expect(findTileCoords(stage4, TileType.Lava)).not.toBeNull();
+  });
+});
+
+describe('World State Machine', () => {
+  it('createInitialWorldState starts on title screen with default saveData', () => {
+    const world = createInitialWorldState();
+
+    expect(world.screen).toBe('title');
+    expect(world.saveData).toEqual(createDefaultSaveData());
+    expect(world.events).toEqual([]);
+  });
+
+  it('blocks startStage(stage4_luoyang) when stage4Unlocked === false and sets informative banner', () => {
+    const initial = createInitialWorldState();
+    const blocked = startStage(initial, 'stage4_luoyang', 'wei');
+
+    expect(blocked.screen).not.toBe('playing');
+    expect(blocked.screen).toBe(initial.screen);
+    expect(typeof blocked.bannerText).toBe('string');
+    expect((blocked.bannerText ?? '').trim().length).toBeGreaterThan(0);
+  });
+
+  it('allows startStage(stage4_luoyang) when unlocked with any faction and applies sevenStarBoost & imperialShield', () => {
+    const unlockedSave = makeUnlockedSave({
+      secrets: {
+        sevenStarBlade: true,
+        imperialSeal: true,
+        chainLetter: false,
+      },
+    });
+    const base = createInitialWorldState(unlockedSave);
+
+    for (const faction of ['wei', 'shu', 'wu'] as const) {
+      const started = startStage(base, 'stage4_luoyang', faction);
+      expect(started.screen).toBe('playing');
+      expect(started.stageId).toBe('stage4_luoyang');
+      expect(started.faction).toBe(faction);
+      expect(started.hero.faction).toBe(faction);
+      expect(started.hero.sevenStarBoost).toBe(true);
+      expect(started.hero.imperialShield).toBe(true);
+    }
+  });
+
+  it('togglePause switches playing <-> paused and ignores other screens', () => {
+    const titleWorld = createInitialWorldState();
+    expect(togglePause(titleWorld).screen).toBe('title');
+
+    const playing = startStage(titleWorld, 'route_wei', 'wei');
+    expect(playing.screen).toBe('playing');
+
+    const paused = togglePause(playing);
+    expect(paused.screen).toBe('paused');
+
+    const resumed = togglePause(paused);
+    expect(resumed.screen).toBe('playing');
+
+    const gameOver: WorldState = { ...playing, screen: 'game_over' };
+    expect(togglePause(gameOver).screen).toBe('game_over');
+
+    const stageClear: WorldState = { ...playing, screen: 'stage_clear' };
+    expect(togglePause(stageClear).screen).toBe('stage_clear');
+  });
+
+  it('stepWorld is pure and acts as a no-op when screen !== playing', () => {
+    const snapshot = (w: WorldState): unknown => JSON.parse(JSON.stringify(w));
+
+    const titleWorld = createInitialWorldState();
+    const titleSnapshot = snapshot(titleWorld);
+    const titleStepped = stepWorld(titleWorld, IDLE_INPUT, FIXED_DT);
+    expect(snapshot(titleWorld)).toEqual(titleSnapshot);
+    expect(titleStepped.screen).toBe('title');
+    expect(titleStepped.stageTimer).toBe(titleWorld.stageTimer);
+
+    const playing = startStage(titleWorld, 'route_wei', 'wei');
+    const paused = togglePause(playing);
+    const pausedSnapshot = snapshot(paused);
+    const pausedStepped = stepWorld(paused, IDLE_INPUT, FIXED_DT);
+    expect(snapshot(paused)).toEqual(pausedSnapshot);
+    expect(pausedStepped.screen).toBe('paused');
+    expect(pausedStepped.hero.body.x).toBe(paused.hero.body.x);
+
+    const playSnapshot = snapshot(playing);
+    const nextPlay = stepWorld(playing, IDLE_INPUT, FIXED_DT);
+    expect(snapshot(playing)).toEqual(playSnapshot);
+    expect(nextPlay.stageTimer).toBeLessThan(playing.stageTimer);
+  });
+
+  it('reveals sevenStarBlade on bumping InvisibleSecretBlock in route_wei and collects it on overlap', () => {
+    const started = startStage(createInitialWorldState(), 'route_wei', 'wei');
+    const block = findTileCoords(started.level, TileType.InvisibleSecretBlock);
+    expect(block).not.toBeNull();
+    expect(started.secretItem).not.toBeNull();
+    expect(started.secretItem?.revealed).toBe(false);
+
+    // Position hero strictly beneath InvisibleSecretBlock moving upward
+    const underBlock: WorldState = {
+      ...started,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: block!.col * TILE_SIZE + 2,
+          y: (block!.row + 1) * TILE_SIZE + 2,
+          vx: 0,
+          vy: -200,
+          grounded: false,
+        },
+      },
+    };
+
+    const bumped = stepWorld(
+      underBlock,
+      { ...IDLE_INPUT, jumpHeld: true },
+      FIXED_DT,
+    );
+    expect(bumped.secretItem?.revealed).toBe(true);
+    expect(bumped.secretItem?.collected).toBe(false);
+
+    // Move hero directly onto the revealed secret collectible
+    const ontoSecret: WorldState = {
+      ...bumped,
+      hero: {
+        ...bumped.hero,
+        body: {
+          ...bumped.hero.body,
+          x: bumped.secretItem!.x,
+          y: bumped.secretItem!.y,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const collected = stepWorld(ontoSecret, IDLE_INPUT, FIXED_DT);
+    expect(collected.secretItem?.collected).toBe(true);
+    expect(collected.saveData.secrets.sevenStarBlade).toBe(true);
+    expect(collected.events).toContain('secret_found');
+  });
+
+  it('decrements lives and respawns on Lava overlap, and transitions to game_over on final pitfall', () => {
+    const unlocked = createInitialWorldState(makeUnlockedSave());
+    const stage4 = startStage(unlocked, 'stage4_luoyang', 'wei');
+    const lava = findTileCoords(stage4.level, TileType.Lava);
+    expect(lava).not.toBeNull();
+
+    const startLives = stage4.hero.lives;
+    expect(startLives).toBeGreaterThan(1);
+
+    // Overlapping Lava decrements lives and respawns hero at heroStart
+    const inLava: WorldState = {
+      ...stage4,
+      hero: {
+        ...stage4.hero,
+        body: {
+          ...stage4.hero.body,
+          x: lava!.col * TILE_SIZE + 2,
+          y: lava!.row * TILE_SIZE + 2,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const afterLava = stepWorld(inLava, IDLE_INPUT, FIXED_DT);
+    expect(afterLava.hero.lives).toBe(startLives - 1);
+    expect(afterLava.screen).toBe('playing');
+    expect(afterLava.hero.body.x).toBe(stage4.level.heroStart.x);
+    expect(afterLava.hero.body.y).toBe(stage4.level.heroStart.y);
+
+    // Falling below level with 1 life remaining transitions to game_over
+    const lastLifePitfall: WorldState = {
+      ...afterLava,
+      hero: {
+        ...afterLava.hero,
+        lives: 1,
+        body: {
+          ...afterLava.hero.body,
+          y: afterLava.level.pixelHeight + 32,
+          vy: 120,
+        },
+      },
+    };
+
+    const afterPit = stepWorld(lastLifePitfall, IDLE_INPUT, FIXED_DT);
+    expect(afterPit.hero.lives).toBe(0);
+    expect(afterPit.screen).toBe('game_over');
+    expect(afterPit.events).toContain('game_over');
+  });
+
+  it('clears route_wei on touching Flagpole and updates saveData.routesCleared.wei', () => {
+    const started = startStage(createInitialWorldState(), 'route_wei', 'wei');
+    const flag = findTileCoords(started.level, TileType.Flagpole);
+    expect(flag).not.toBeNull();
+
+    const atFlag: WorldState = {
+      ...started,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: flag!.col * TILE_SIZE + 2,
+          y: flag!.row * TILE_SIZE + 2,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const cleared = stepWorld(atFlag, IDLE_INPUT, FIXED_DT);
+    expect(cleared.screen).toBe('stage_clear');
+    expect(cleared.events).toContain('stage_clear');
+    expect(cleared.saveData.routesCleared.wei).toBe(true);
+  });
+
+  it('clears stage4_luoyang via BridgeSwitch into victory_normal when missing secrets', () => {
+    const saveMissingSecrets = makeUnlockedSave({
+      secrets: {
+        sevenStarBlade: true,
+        imperialSeal: false,
+        chainLetter: true,
+      },
+    });
+    const started = startStage(createInitialWorldState(saveMissingSecrets), 'stage4_luoyang', 'shu');
+    const bridgeSwitch = findTileCoords(started.level, TileType.BridgeSwitch);
+    expect(bridgeSwitch).not.toBeNull();
+
+    const atSwitch: WorldState = {
+      ...started,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: bridgeSwitch!.col * TILE_SIZE + 2,
+          y: bridgeSwitch!.row * TILE_SIZE + 2,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const cleared = stepWorld(atSwitch, IDLE_INPUT, FIXED_DT);
+    expect(cleared.boss?.alive).toBe(false);
+    expect(cleared.boss?.defeatedBy).toBe('bridge_switch');
+    expect(cleared.events).toContain('bridge_cut');
+    expect(cleared.events).toContain('boss_defeated');
+    expect(cleared.events).toContain('stage_clear');
+    expect(cleared.screen).toBe('victory_normal');
+    expect(cleared.saveData.stage4Cleared).toBe(true);
+    expect(cleared.saveData.trueEndingUnlocked).toBe(false);
+  });
+
+  it('clears stage4_luoyang via BridgeSwitch into victory_true when all 3 secrets are collected', () => {
+    const saveAllSecrets = makeUnlockedSave({
+      secrets: {
+        sevenStarBlade: true,
+        imperialSeal: true,
+        chainLetter: true,
+      },
+    });
+    const started = startStage(createInitialWorldState(saveAllSecrets), 'stage4_luoyang', 'wu');
+    const bridgeSwitch = findTileCoords(started.level, TileType.BridgeSwitch);
+    expect(bridgeSwitch).not.toBeNull();
+
+    const atSwitch: WorldState = {
+      ...started,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: bridgeSwitch!.col * TILE_SIZE + 2,
+          y: bridgeSwitch!.row * TILE_SIZE + 2,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const cleared = stepWorld(atSwitch, IDLE_INPUT, FIXED_DT);
+    expect(cleared.boss?.alive).toBe(false);
+    expect(cleared.boss?.defeatedBy).toBe('bridge_switch');
+    expect(cleared.events).toContain('bridge_cut');
+    expect(cleared.events).toContain('boss_defeated');
+    expect(cleared.events).toContain('stage_clear');
+    expect(cleared.screen).toBe('victory_true');
+    expect(cleared.saveData.stage4Cleared).toBe(true);
+    expect(cleared.saveData.trueEndingUnlocked).toBe(true);
+  });
+});

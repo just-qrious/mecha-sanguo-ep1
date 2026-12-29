@@ -22,9 +22,9 @@ Designed so every milestone completes a full **Layer 2 Multi-Agent TDD** cycle, 
   - Red → Green → Audit for `src/game/gameTypes.ts`, `src/game/companions.ts` (14/28-frame Position Trail, 6 signature companion attacks incl. Xiahou Dun arrow+eyeball & Huang Gai rigid steel whip, 8s shield-absorb respawn with `TIMER_EPS = 1e-9`), and `src/game/entities.ts` (Cao Cao / Sun Jian / Liu Bei Lv.1–3 incl. Liu Bei giant earlobe whip, ceiling-safe upgrade, 5-step damage priority, Yellow Turban & Xiliang Shield stomp/kick/sweep).
   - Exit Gate: `companions.test.ts` (11/11) + `entities.test.ts` (26/26) + M1 (54/54) = 91/91 Green, Auditor PASS, committed to `main`.
 
-- [ ] **M3 — Bosses, 3 Secret Threads, 4-Stage Campaign & World Loop** *(Track: High-Risk / Complex)*
-  - Red → Green → Audit for `boss.ts` (Hua Xiong 4HP, Lu Bu 5HP, Diao Chan Chain Stratagem NPC, Dong Zhuo 6HP + bridge switch), `level.ts`, `levels/campaign.ts` (Route 1 Wei + Seven-Star Blade, Route 2 Wu + Imperial Seal well, Route 3 Shu + Wang Yun Letter, Stage 4 Luoyang + True Ending), `world.ts` (`stepWorld()`).
-  - Exit Gate: `boss.test.ts` + `world.test.ts` (incl. jump reachability) Green, committed to `main`.
+- [x] **M3 — Bosses, 3 Secret Threads, 4-Stage Campaign & World Loop** *(Track: High-Risk / Complex — 123/123 tests Green, Auditor PASS WITH NOTES)*
+  - Red → Green → Audit for `src/game/worldTypes.ts`, `src/game/boss.ts` (Hua Xiong 4HP, Lu Bu 5HP, Diao Chan Chain Stratagem NPC, Dong Zhuo 6HP 2-phase + bridge switch), `src/game/level.ts`, `src/game/levels/campaign.ts` (Route 1 Wei + Seven-Star Blade, Route 2 Wu + Imperial Seal well, Route 3 Shu + Wang Yun Letter, Stage 4 Luoyang + True Ending), and `src/game/world.ts` (`stepWorld()`).
+  - Exit Gate: `boss.test.ts` (16/16) + `world.test.ts` (16/16, incl. jump reachability) + M1/M2 (91/91) = 123/123 Green, Auditor PASS WITH NOTES, committed to `main`.
 
 - [ ] **M4 — Original Q-Version Pixel Sprites, Renderer & Handheld Mobile Shell** *(Track: Normal Feature)*
   - Implement `sprites.ts` (matching approved `character_design.md` v3), `renderer.ts` (HUD, Title, 3-Route Select, True Ending screens), `index.html`, `styles.css` (Portrait handheld + Landscape safe areas, `100dvh`), `main.ts`.

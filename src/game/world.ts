@@ -1,0 +1,825 @@
+/**
+ * Pure deterministic World State Machine and 12-step simulation pipeline (M3).
+ */
+
+import { aabbOverlap, clampDt, stepPhysicsBody } from '../engine/physics';
+import {
+  createDefaultSaveData,
+  hasAllSecrets,
+  recordRouteClear,
+  recordSecretFound,
+} from '../engine/storage';
+import {
+  TILE_SIZE,
+  TileType,
+  type AABB,
+  type FactionId,
+  type InputState,
+  type SaveData,
+  type TileGridReader,
+} from '../engine/types';
+import {
+  applyDiaoChanInteraction,
+  createBoss,
+  damageBoss,
+  stepBoss,
+  triggerBridgeSwitchDefeat,
+} from './boss';
+import {
+  createCompanionSquad,
+  stepCompanionSquad,
+  triggerCompanionAttacks,
+} from './companions';
+import {
+  applyHeroDamage,
+  applyHeroPowerUp,
+  createHero,
+  resolveHeroEnemyCollision,
+  stepSlidingShellVsEnemies,
+  triggerHeroAttack,
+} from './entities';
+import {
+  ENEMY_STATS,
+  HERO_HITBOX_LV1,
+  HERO_INVULN_DURATION,
+  type CompanionSquadState,
+  type EnemyEntity,
+  type EnemyKind,
+  type HeroState,
+  type PowerUpEntity,
+  type Projectile,
+} from './gameTypes';
+import { computeCameraX, createTileGridReader, parseLevel, shouldWakeEnemy } from './level';
+import { CAMPAIGN_STAGES } from './levels/campaign';
+import {
+  BRIDGE_SWITCH_SCORE,
+  CRACKED_BRICK_SCORE,
+  DIAOCHAN_HITBOX,
+  SECRET_COLLECTIBLE_HITBOX,
+  SECRET_COLLECTIBLE_SCORE,
+  STAGE_TIME_LIMIT,
+  STAGE_TO_ROUTE,
+  type BossState,
+  type DiaoChanNpcState,
+  type GameScreen,
+  type MovingPlatformState,
+  type ParsedLevel,
+  type SecretCollectible,
+  type StageId,
+  type WorldEvent,
+  type WorldState,
+} from './worldTypes';
+
+const EDGE_EPS = 1e-6;
+const TIMER_EPS = 1e-9;
+
+function tickTimer(timer: number, stepDt: number): number {
+  const next = timer - stepDt;
+  return next <= TIMER_EPS ? 0 : next;
+}
+
+function isSolidTile(tile: TileType): boolean {
+  return (
+    tile === TileType.Solid ||
+    tile === TileType.CrackedBrick ||
+    tile === TileType.SupplyBlock ||
+    tile === TileType.UsedBlock
+  );
+}
+
+function cloneSaveData(data: Readonly<SaveData>): SaveData {
+  return {
+    ...data,
+    routesCleared: { ...data.routesCleared },
+    secrets: { ...data.secrets },
+  };
+}
+
+function cloneHero(hero: Readonly<HeroState>): HeroState {
+  return {
+    ...hero,
+    body: { ...hero.body },
+  };
+}
+
+function cloneSquad(squad: Readonly<CompanionSquadState>): CompanionSquadState {
+  return {
+    faction: squad.faction,
+    trail: squad.trail.map((s) => ({ ...s })),
+    units: [{ ...squad.units[0] }, { ...squad.units[1] }],
+  };
+}
+
+function cloneLevel(level: Readonly<ParsedLevel>): ParsedLevel {
+  const tiles = level.tiles.slice();
+  return {
+    ...level,
+    tiles,
+    grid: createTileGridReader(level.cols, level.rows, tiles),
+    heroStart: { ...level.heroStart },
+    secretPos: level.secretPos ? { ...level.secretPos } : null,
+    enemies: level.enemies.map((e) => ({ ...e })),
+    platforms: level.platforms.map((p) => ({ ...p })),
+    powerUps: level.powerUps.map((p) => ({ ...p })),
+    boss: level.boss ? { ...level.boss } : null,
+    diaoChan: level.diaoChan ? { ...level.diaoChan } : null,
+  };
+}
+
+function cloneWorld(world: Readonly<WorldState>): WorldState {
+  return {
+    ...world,
+    saveData: cloneSaveData(world.saveData),
+    level: cloneLevel(world.level),
+    hero: cloneHero(world.hero),
+    companions: cloneSquad(world.companions),
+    enemies: world.enemies.map((e) => ({ ...e })),
+    awakeEnemyIds: world.awakeEnemyIds.slice(),
+    boss: world.boss ? { ...world.boss } : null,
+    diaoChan: world.diaoChan ? { ...world.diaoChan } : null,
+    projectiles: world.projectiles.map((p) => ({ ...p })),
+    powerUps: world.powerUps.map((p) => ({ ...p })),
+    secretItem: world.secretItem ? { ...world.secretItem } : null,
+    platforms: world.platforms.map((p) => ({ ...p })),
+    events: world.events.slice(),
+    activeMeleeHitbox: world.activeMeleeHitbox ? { ...world.activeMeleeHitbox } : null,
+  };
+}
+
+function createEnemyEntity(id: string, kind: EnemyKind, x: number, y: number): EnemyEntity {
+  const stats = ENEMY_STATS[kind];
+  return {
+    id,
+    kind,
+    state: 'patrol',
+    x,
+    y,
+    w: stats.w,
+    h: stats.h,
+    vx: -stats.speed,
+    vy: 0,
+    facing: -1,
+    hp: stats.hp,
+    alive: true,
+    scoreValue: stats.scoreValue,
+  };
+}
+
+function setLevelTile(level: ParsedLevel, col: number, row: number, tile: TileType): void {
+  if (col < 0 || row < 0 || col >= level.cols || row >= level.rows) {
+    return;
+  }
+  level.tiles[row * level.cols + col] = tile;
+}
+
+function overlapsTileType(box: AABB, grid: TileGridReader, target: TileType): boolean {
+  const minCol = Math.floor((box.x + EDGE_EPS) / TILE_SIZE);
+  const maxCol = Math.floor((box.x + box.w - EDGE_EPS) / TILE_SIZE);
+  const minRow = Math.floor((box.y + EDGE_EPS) / TILE_SIZE);
+  const maxRow = Math.floor((box.y + box.h - EDGE_EPS) / TILE_SIZE);
+  for (let row = minRow; row <= maxRow; row++) {
+    for (let col = minCol; col <= maxCol; col++) {
+      if (grid.getTile(col, row) === target) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function overlapsSolidTile(box: AABB, grid: TileGridReader): boolean {
+  const minCol = Math.floor((box.x + EDGE_EPS) / TILE_SIZE);
+  const maxCol = Math.floor((box.x + box.w - EDGE_EPS) / TILE_SIZE);
+  const minRow = Math.floor((box.y + EDGE_EPS) / TILE_SIZE);
+  const maxRow = Math.floor((box.y + box.h - EDGE_EPS) / TILE_SIZE);
+  for (let row = minRow; row <= maxRow; row++) {
+    for (let col = minCol; col <= maxCol; col++) {
+      if (isSolidTile(grid.getTile(col, row))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function updateHighScore(saveData: SaveData, score: number): SaveData {
+  if (Number.isFinite(score) && score > saveData.highScore) {
+    return {
+      ...saveData,
+      routesCleared: { ...saveData.routesCleared },
+      secrets: { ...saveData.secrets },
+      highScore: score,
+    };
+  }
+  return saveData;
+}
+
+function buildStageWorld(
+  stageId: StageId,
+  faction: FactionId,
+  saveData: SaveData,
+  screen: GameScreen,
+): WorldState {
+  const level = parseLevel(CAMPAIGN_STAGES[stageId]);
+  const hero = createHero(faction, level.heroStart.x, level.heroStart.y, {
+    sevenStarBoost: saveData.secrets.sevenStarBlade,
+    imperialShield: saveData.secrets.imperialSeal,
+  });
+  const companions = createCompanionSquad(faction, level.heroStart.x, level.heroStart.y);
+  const enemies = level.enemies.map((e) => createEnemyEntity(e.id, e.kind, e.x, e.y));
+  const boss: BossState | null = level.boss
+    ? createBoss(
+        level.boss.id,
+        level.boss.x,
+        level.boss.y,
+        level.boss.arenaMinX,
+        level.boss.arenaMaxX,
+      )
+    : null;
+  const diaoChan: DiaoChanNpcState | null = level.diaoChan
+    ? {
+        x: level.diaoChan.x,
+        y: level.diaoChan.y,
+        w: DIAOCHAN_HITBOX.w,
+        h: DIAOCHAN_HITBOX.h,
+        triggered: false,
+        trueChainActivated: false,
+      }
+    : null;
+  const powerUps: PowerUpEntity[] = level.powerUps.map((p) => ({
+    id: p.id,
+    kind: p.kind,
+    x: p.x,
+    y: p.y,
+    w: 12,
+    h: 12,
+    vx: 0,
+    vy: 0,
+    collected: false,
+  }));
+  const secretItem: SecretCollectible | null =
+    level.secretId !== null && level.secretPos !== null
+      ? {
+          id: level.secretId,
+          x: level.secretPos.x,
+          y: level.secretPos.y,
+          w: SECRET_COLLECTIBLE_HITBOX.w,
+          h: SECRET_COLLECTIBLE_HITBOX.h,
+          collected: false,
+          revealed: !level.secretRequiresReveal,
+        }
+      : null;
+  const platforms: MovingPlatformState[] = level.platforms.map((p) => ({
+    id: p.id,
+    x: p.x,
+    y: p.y,
+    w: p.w,
+    h: p.h,
+    dx: 0,
+    dy: 0,
+    originX: p.x,
+    originY: p.y,
+    axis: p.axis,
+    range: p.range,
+    speed: p.speed,
+    direction: 1,
+  }));
+
+  return {
+    screen,
+    stageId,
+    faction,
+    saveData: cloneSaveData(saveData),
+    level,
+    hero,
+    companions,
+    enemies,
+    awakeEnemyIds: [],
+    boss,
+    diaoChan,
+    projectiles: [],
+    powerUps,
+    secretItem,
+    platforms,
+    cameraX: 0,
+    stageTimer: STAGE_TIME_LIMIT,
+    events: [],
+    bannerText: null,
+    bannerTimer: 0,
+    nextEntitySeq: 1,
+    activeMeleeHitbox: null,
+  };
+}
+
+/** Create the initial title-screen WorldState with optional injected SaveData. */
+export function createInitialWorldState(saveData?: SaveData): WorldState {
+  const safeSave = saveData ? cloneSaveData(saveData) : createDefaultSaveData();
+  return buildStageWorld('route_wei', 'wei', safeSave, 'title');
+}
+
+/** Start a campaign stage with the chosen faction, enforcing the Stage 4 unlock gate. */
+export function startStage(
+  world: Readonly<WorldState>,
+  stageId: StageId,
+  faction: FactionId,
+): WorldState {
+  if (stageId === 'stage4_luoyang' && !world.saveData.stage4Unlocked) {
+    const blocked = cloneWorld(world);
+    blocked.bannerText = '請先通關魏、蜀、吳三條路線以解鎖洛陽決戰！';
+    blocked.bannerTimer = 2.5;
+    return blocked;
+  }
+
+  return buildStageWorld(stageId, faction, world.saveData, 'playing');
+}
+
+/** Toggle screen between 'playing' and 'paused'; ignores all other screens. */
+export function togglePause(world: Readonly<WorldState>): WorldState {
+  const next = cloneWorld(world);
+  if (next.screen === 'playing') {
+    next.screen = 'paused';
+  } else if (next.screen === 'paused') {
+    next.screen = 'playing';
+  }
+  return next;
+}
+
+/**
+ * Advance the entire world simulation by one pure deterministic tick.
+ * Acts as a pure no-op when screen !== 'playing'.
+ */
+export function stepWorld(
+  world: Readonly<WorldState>,
+  input: InputState,
+  dt: number,
+): WorldState {
+  if (world.screen !== 'playing') {
+    return cloneWorld(world);
+  }
+
+  const stepDt = clampDt(dt);
+  if (stepDt === 0) {
+    return cloneWorld(world);
+  }
+
+  const state = cloneWorld(world);
+  const events: WorldEvent[] = [];
+  state.events = events;
+  state.activeMeleeHitbox = null;
+
+  const allocId = (prefix: string): string => `${prefix}-${state.nextEntitySeq++}`;
+
+  // Tick HUD/banner & stage timer
+  if (state.bannerTimer > 0) {
+    state.bannerTimer = tickTimer(state.bannerTimer, stepDt);
+    if (state.bannerTimer === 0) {
+      state.bannerText = null;
+    }
+  }
+  state.stageTimer = tickTimer(state.stageTimer, stepDt);
+
+  // Tick hero action/invuln timers
+  state.hero.invulnTimer = tickTimer(state.hero.invulnTimer, stepDt);
+  state.hero.attackTimer = tickTimer(state.hero.attackTimer, stepDt);
+  state.hero.attackCooldown = tickTimer(state.hero.attackCooldown, stepDt);
+
+  // 1. Advance moving platforms
+  for (let i = 0; i < state.platforms.length; i++) {
+    const p = state.platforms[i];
+    const prevX = p.x;
+    const prevY = p.y;
+    if (p.axis === 'x') {
+      let nextX = p.x + p.direction * p.speed * stepDt;
+      const maxX = p.originX + p.range;
+      if (nextX >= maxX) {
+        nextX = maxX;
+        p.direction = -1;
+      } else if (nextX <= p.originX) {
+        nextX = p.originX;
+        p.direction = 1;
+      }
+      p.x = nextX;
+    } else {
+      let nextY = p.y + p.direction * p.speed * stepDt;
+      const maxY = p.originY + p.range;
+      if (nextY >= maxY) {
+        nextY = maxY;
+        p.direction = -1;
+      } else if (nextY <= p.originY) {
+        nextY = p.originY;
+        p.direction = 1;
+      }
+      p.y = nextY;
+    }
+    p.dx = p.x - prevX;
+    p.dy = p.y - prevY;
+  }
+
+  // 2. Hero physics step
+  const prevHeroFeet = state.hero.body.y + state.hero.body.h;
+  const phys = stepPhysicsBody(state.hero.body, input, state.level.grid, state.platforms, stepDt);
+  state.hero.body = phys.body;
+  if (phys.jumped) {
+    events.push('jump');
+  }
+
+  // Clamp hero horizontally within level bounds
+  if (state.hero.body.x < 0) {
+    state.hero.body.x = 0;
+    state.hero.body.vx = 0;
+  } else if (state.hero.body.x > state.level.pixelWidth - state.hero.body.w) {
+    state.hero.body.x = state.level.pixelWidth - state.hero.body.w;
+    state.hero.body.vx = 0;
+  }
+
+  // 3. Ceiling tile bump resolution
+  if (phys.hitCeilingTile !== null) {
+    const { col, row, tileType } = phys.hitCeilingTile;
+    if (tileType === TileType.CrackedBrick) {
+      setLevelTile(state.level, col, row, TileType.Empty);
+      state.hero.score += CRACKED_BRICK_SCORE;
+    } else if (tileType === TileType.SupplyBlock) {
+      setLevelTile(state.level, col, row, TileType.UsedBlock);
+      state.powerUps.push({
+        id: allocId('pu'),
+        kind: state.hero.tier === 1 ? 'jade_core' : 'beam_core',
+        x: col * TILE_SIZE + 2,
+        y: (row - 1) * TILE_SIZE + 2,
+        w: 12,
+        h: 12,
+        vx: 0,
+        vy: 0,
+        collected: false,
+      });
+    } else if (tileType === TileType.InvisibleSecretBlock) {
+      setLevelTile(state.level, col, row, TileType.UsedBlock);
+      if (state.secretItem !== null && !state.secretItem.revealed && !state.secretItem.collected) {
+        state.secretItem.revealed = true;
+      }
+    }
+  }
+
+  // 4. Companion trail & hero/companion attacks
+  state.companions = stepCompanionSquad(
+    state.companions,
+    { x: state.hero.body.x, y: state.hero.body.y, facing: state.hero.body.facing },
+    stepDt,
+  );
+  if (input.actionPressed) {
+    const atk = triggerHeroAttack(state.hero, () => allocId('proj'));
+    state.hero = atk.hero;
+    if (atk.meleeHitbox !== null) {
+      state.activeMeleeHitbox = atk.meleeHitbox;
+      events.push('attack');
+    }
+    if (atk.projectile !== null) {
+      state.projectiles.push(atk.projectile);
+    }
+    const compAtk = triggerCompanionAttacks(state.companions, () => allocId('proj'));
+    state.companions = compAtk.squad;
+    for (let i = 0; i < compAtk.projectiles.length; i++) {
+      state.projectiles.push(compAtk.projectiles[i]);
+    }
+  }
+
+  // 5. Enemy wake, patrol & sliding shell sweeps
+  const awakeSet = new Set(state.awakeEnemyIds);
+  for (let i = 0; i < state.enemies.length; i++) {
+    const enemy = state.enemies[i];
+    if (!enemy.alive) {
+      continue;
+    }
+    if (!awakeSet.has(enemy.id) && shouldWakeEnemy(enemy.x, state.cameraX)) {
+      awakeSet.add(enemy.id);
+      state.awakeEnemyIds.push(enemy.id);
+    }
+    if (!awakeSet.has(enemy.id) || enemy.vx === 0) {
+      continue;
+    }
+    const nextX = enemy.x + enemy.vx * stepDt;
+    const testBox: AABB = { x: nextX, y: enemy.y, w: enemy.w, h: enemy.h };
+    if (
+      nextX < 0 ||
+      nextX > state.level.pixelWidth - enemy.w ||
+      overlapsSolidTile(testBox, state.level.grid)
+    ) {
+      enemy.vx = -enemy.vx;
+      enemy.facing = enemy.vx >= 0 ? 1 : -1;
+    } else {
+      enemy.x = nextX;
+    }
+  }
+
+  for (let i = 0; i < state.enemies.length; i++) {
+    const shell = state.enemies[i];
+    if (!shell.alive || shell.kind !== 'xiliang_shield' || shell.state !== 'shell_sliding') {
+      continue;
+    }
+    const sweep = stepSlidingShellVsEnemies(shell, state.enemies);
+    for (let k = 0; k < sweep.killedIds.length; k++) {
+      const targetId = sweep.killedIds[k];
+      const target = state.enemies.find((e) => e.id === targetId);
+      if (target && target.alive) {
+        target.alive = false;
+        state.hero.score += target.scoreValue;
+      }
+    }
+  }
+
+  // 6. Step projectiles & resolve projectile hits
+  const activeProjectiles: Projectile[] = [];
+  for (let i = 0; i < state.projectiles.length; i++) {
+    const proj = state.projectiles[i];
+    if (!proj.active) {
+      continue;
+    }
+    proj.x += proj.vx * stepDt;
+    proj.y += proj.vy * stepDt;
+    proj.life = tickTimer(proj.life, stepDt);
+
+    if (
+      proj.life === 0 ||
+      proj.x + proj.w < 0 ||
+      proj.x > state.level.pixelWidth ||
+      proj.y + proj.h < 0 ||
+      proj.y > state.level.pixelHeight ||
+      overlapsSolidTile(proj, state.level.grid)
+    ) {
+      continue;
+    }
+
+    if (proj.owner === 'player' || proj.owner === 'companion') {
+      let consumed = false;
+      for (let eIdx = 0; eIdx < state.enemies.length; eIdx++) {
+        const enemy = state.enemies[eIdx];
+        if (enemy.alive && aabbOverlap(proj, enemy)) {
+          enemy.hp -= proj.damage;
+          if (enemy.hp <= 0) {
+            enemy.alive = false;
+            state.hero.score += enemy.scoreValue;
+          }
+          consumed = true;
+          break;
+        }
+      }
+      if (!consumed && state.boss !== null && state.boss.alive && aabbOverlap(proj, state.boss)) {
+        const prevHp = state.boss.hp;
+        const nextBoss = damageBoss(state.boss, proj.damage);
+        if (nextBoss.hp < prevHp) {
+          events.push('boss_hit');
+        }
+        if (!nextBoss.alive && state.boss.alive) {
+          state.hero.score += nextBoss.scoreValue;
+          events.push('boss_defeated');
+        }
+        state.boss = nextBoss;
+        consumed = true;
+      }
+      if (!consumed) {
+        activeProjectiles.push(proj);
+      }
+    } else {
+      // Enemy projectile vs hero
+      if (state.hero.alive && aabbOverlap(proj, state.hero.body)) {
+        const dmg = applyHeroDamage(state.hero, state.companions);
+        state.hero = dmg.hero;
+        state.companions = dmg.squad;
+        if (dmg.outcome !== 'ignored_invuln') {
+          events.push('hurt');
+        }
+      } else {
+        activeProjectiles.push(proj);
+      }
+    }
+  }
+  state.projectiles = activeProjectiles;
+
+  // 7. Hero melee hitbox hits
+  if (state.activeMeleeHitbox !== null) {
+    const melee = state.activeMeleeHitbox;
+    for (let i = 0; i < state.enemies.length; i++) {
+      const enemy = state.enemies[i];
+      if (enemy.alive && aabbOverlap(melee, enemy)) {
+        enemy.hp -= melee.damage;
+        if (enemy.hp <= 0) {
+          enemy.alive = false;
+          state.hero.score += enemy.scoreValue;
+        }
+      }
+    }
+    if (state.boss !== null && state.boss.alive && aabbOverlap(melee, state.boss)) {
+      const prevHp = state.boss.hp;
+      const nextBoss = damageBoss(state.boss, melee.damage);
+      if (nextBoss.hp < prevHp) {
+        events.push('boss_hit');
+      }
+      if (!nextBoss.alive && state.boss.alive) {
+        state.hero.score += nextBoss.scoreValue;
+        events.push('boss_defeated');
+      }
+      state.boss = nextBoss;
+    }
+  }
+
+  // 8. Hero vs enemy collisions
+  for (let i = 0; i < state.enemies.length; i++) {
+    const enemy = state.enemies[i];
+    if (!enemy.alive || !state.hero.alive) {
+      continue;
+    }
+    const res = resolveHeroEnemyCollision(state.hero, enemy, prevHeroFeet);
+    state.hero = res.hero;
+    state.enemies[i] = res.enemy;
+    if (
+      res.outcome === 'stomped_killed' ||
+      res.outcome === 'stomped_to_shell' ||
+      res.outcome === 'kicked_shell'
+    ) {
+      events.push('stomp');
+    } else if (res.outcome === 'hero_hurt') {
+      const dmg = applyHeroDamage(state.hero, state.companions);
+      state.hero = dmg.hero;
+      state.companions = dmg.squad;
+      if (dmg.outcome !== 'ignored_invuln') {
+        events.push('hurt');
+      }
+    }
+  }
+
+  // 9. Boss AI step & hero vs boss contact
+  if (state.boss !== null && state.boss.alive) {
+    const bossStep = stepBoss(
+      state.boss,
+      { x: state.hero.body.x, y: state.hero.body.y },
+      stepDt,
+      () => allocId('boss_proj'),
+    );
+    state.boss = bossStep.boss;
+    if (bossStep.projectile !== null) {
+      state.projectiles.push(bossStep.projectile);
+    }
+    if (state.hero.alive && aabbOverlap(state.hero.body, state.boss)) {
+      const dmg = applyHeroDamage(state.hero, state.companions);
+      state.hero = dmg.hero;
+      state.companions = dmg.squad;
+      if (dmg.outcome !== 'ignored_invuln') {
+        events.push('hurt');
+      }
+    }
+  }
+
+  // 10. Diao Chan NPC, power-ups, and secret collectible
+  if (state.diaoChan !== null) {
+    const interaction = applyDiaoChanInteraction(
+      state.diaoChan,
+      state.hero,
+      state.boss,
+      state.saveData.secrets.chainLetter,
+    );
+    state.diaoChan = interaction.npc;
+    state.hero = interaction.hero;
+    state.boss = interaction.boss;
+    if (interaction.triggeredNow) {
+      events.push('diaochan_meet');
+    }
+  }
+
+  for (let i = 0; i < state.powerUps.length; i++) {
+    const pu = state.powerUps[i];
+    if (!pu.collected && state.hero.alive && aabbOverlap(state.hero.body, pu)) {
+      pu.collected = true;
+      state.hero = applyHeroPowerUp(state.hero, pu.kind, state.level.grid);
+      events.push('powerup');
+    }
+  }
+
+  if (
+    state.secretItem !== null &&
+    state.secretItem.revealed &&
+    !state.secretItem.collected &&
+    state.hero.alive &&
+    aabbOverlap(state.hero.body, state.secretItem)
+  ) {
+    state.secretItem.collected = true;
+    state.hero.score += SECRET_COLLECTIBLE_SCORE;
+    state.saveData = recordSecretFound(state.saveData, state.secretItem.id);
+    if (state.secretItem.id === 'sevenStarBlade') {
+      state.hero.sevenStarBoost = true;
+    } else if (state.secretItem.id === 'imperialSeal') {
+      state.hero.imperialShield = true;
+    }
+    events.push('secret_found');
+  }
+
+  // 11. Hazards (Lava, pitfall, timeout) & death/respawn handling
+  const hitLava = state.hero.alive && overlapsTileType(state.hero.body, state.level.grid, TileType.Lava);
+  const fellInPit = state.hero.alive && state.hero.body.y > state.level.pixelHeight;
+  const timedOut = state.hero.alive && state.stageTimer === 0;
+
+  if (hitLava || fellInPit || timedOut) {
+    state.hero.lives = Math.max(0, state.hero.lives - 1);
+    state.hero.alive = false;
+    events.push('hurt');
+  }
+
+  if (!state.hero.alive) {
+    if (state.hero.lives <= 0) {
+      state.saveData = updateHighScore(state.saveData, state.hero.score);
+      state.screen = 'game_over';
+      events.push('game_over');
+      return state;
+    }
+    // Respawn hero cleanly at heroStart with brief invulnerability
+    state.hero.alive = true;
+    state.hero.tier = 1;
+    state.hero.invulnTimer = HERO_INVULN_DURATION;
+    state.hero.attackTimer = 0;
+    state.hero.attackCooldown = 0;
+    state.hero.body = {
+      x: state.level.heroStart.x,
+      y: state.level.heroStart.y,
+      w: HERO_HITBOX_LV1.w,
+      h: HERO_HITBOX_LV1.h,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      grounded: false,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      jumpCutApplied: false,
+      standingPlatformId: null,
+    };
+    state.companions = createCompanionSquad(
+      state.faction,
+      state.level.heroStart.x,
+      state.level.heroStart.y,
+    );
+    state.stageTimer = STAGE_TIME_LIMIT;
+    state.cameraX = computeCameraX(
+      0,
+      state.hero.body.x,
+      state.level.pixelWidth,
+      state.level.arenaLockX,
+    );
+  }
+
+  // 12. Stage goal / victory checks & camera update
+  const finishStage4 = (): void => {
+    const trueEnding = hasAllSecrets(state.saveData);
+    state.saveData = updateHighScore(
+      {
+        ...state.saveData,
+        routesCleared: { ...state.saveData.routesCleared },
+        secrets: { ...state.saveData.secrets },
+        stage4Cleared: true,
+        trueEndingUnlocked: state.saveData.trueEndingUnlocked || trueEnding,
+      },
+      state.hero.score,
+    );
+    events.push('stage_clear');
+    state.screen = trueEnding ? 'victory_true' : 'victory_normal';
+  };
+
+  const finishRouteStage = (): void => {
+    const route = STAGE_TO_ROUTE[state.stageId];
+    if (route !== null) {
+      state.saveData = recordRouteClear(state.saveData, route, state.hero.score);
+    } else {
+      state.saveData = updateHighScore(state.saveData, state.hero.score);
+    }
+    events.push('stage_clear');
+    state.screen = 'stage_clear';
+  };
+
+  if (
+    state.boss !== null &&
+    state.boss.id === 'dongzhuo' &&
+    state.boss.alive &&
+    overlapsTileType(state.hero.body, state.level.grid, TileType.BridgeSwitch)
+  ) {
+    state.boss = triggerBridgeSwitchDefeat(state.boss);
+    state.hero.score += BRIDGE_SWITCH_SCORE + state.boss.scoreValue;
+    events.push('bridge_cut');
+    events.push('boss_defeated');
+    finishStage4();
+  } else if (overlapsTileType(state.hero.body, state.level.grid, TileType.Flagpole)) {
+    finishRouteStage();
+  } else if (state.boss !== null && !state.boss.alive && state.boss.defeatedBy === 'combat') {
+    if (state.stageId === 'stage4_luoyang') {
+      finishStage4();
+    } else {
+      finishRouteStage();
+    }
+  }
+
+  if (state.screen === 'playing') {
+    state.cameraX = computeCameraX(
+      state.cameraX,
+      state.hero.body.x,
+      state.level.pixelWidth,
+      state.level.arenaLockX,
+    );
+  }
+
+  return state;
+}
