@@ -451,6 +451,23 @@ describe('M4 Renderer & Themes (src/render/renderer.ts)', () => {
     expect(() => renderWorld(defeatedSpy.ctx, defeatedBoss, 20)).not.toThrow();
   });
 
+  it('regression: drawBossHpBar renders in upper sky zone below top HUD strip, not over ground/player', () => {
+    const shuPlaying = startStage(createInitialWorldState(), 'route_shu', 'shu');
+    expect(shuPlaying.boss).not.toBeNull();
+
+    const withLiveBoss: WorldState = {
+      ...shuPlaying,
+      cameraX: Math.max(0, (shuPlaying.boss?.x ?? 0) - 200),
+    };
+    const spy = createMockCanvasContext();
+    renderWorld(spy.ctx, withLiveBoss, 20);
+
+    const bossLabelCall = spy.fillTextCalls.find((call) => call.text.includes('BOSS'));
+    expect(bossLabelCall).toBeDefined();
+    expect(bossLabelCall!.y).toBeGreaterThanOrEqual(18);
+    expect(bossLabelCall!.y).toBeLessThanOrEqual(50);
+  });
+
   it('renderWorld renders Diao Chan NPC on Stage 4 when on-screen across animation ticks', () => {
     const stage4 = makeStage4PlayingWorld();
     expect(stage4.diaoChan).not.toBeNull();

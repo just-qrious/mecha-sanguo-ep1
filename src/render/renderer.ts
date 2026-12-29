@@ -490,31 +490,35 @@ function drawBossHpBar(
   const spec = BOSS_SPECS[boss.id];
   const barW = 148;
   const barX = Math.round((VIEWPORT_WIDTH - barW) / 2);
-  const barY = VIEWPORT_HEIGHT - 22;
+  const panelY = 20;
+  const panelH = 20;
+  const labelY = 26;
+  const cellY = 32;
+  const cellH = 5;
 
   ctx.fillStyle = 'rgba(10, 12, 20, 0.85)';
-  ctx.fillRect(barX - 4, barY - 12, barW + 8, 24);
+  ctx.fillRect(barX - 4, panelY, barW + 8, panelH);
   ctx.strokeStyle = '#ffd23f';
   ctx.lineWidth = 1;
-  ctx.strokeRect(barX - 4, barY - 12, barW + 8, 24);
+  ctx.strokeRect(barX - 4, panelY, barW + 8, panelH);
 
   ctx.font = 'bold 8px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = boss.phase === 2 ? '#ff922b' : '#ffe45e';
-  ctx.fillText(`BOSS ${spec.name}`, VIEWPORT_WIDTH / 2, barY - 5);
+  ctx.fillText(`BOSS ${spec.name}`, VIEWPORT_WIDTH / 2, labelY);
 
   const gap = 2;
   const cellW = Math.floor((barW - gap * (boss.maxHp - 1)) / boss.maxHp);
   for (let i = 0; i < boss.maxHp; i++) {
     const cx = barX + i * (cellW + gap);
     ctx.fillStyle = '#2a222b';
-    ctx.fillRect(cx, barY + 2, cellW, 6);
+    ctx.fillRect(cx, cellY, cellW, cellH);
     if (i < boss.hp) {
       ctx.fillStyle = boss.phase === 2 ? '#ff6a00' : '#e63946';
-      ctx.fillRect(cx, barY + 2, cellW, 6);
+      ctx.fillRect(cx, cellY, cellW, cellH);
       ctx.fillStyle = boss.phase === 2 ? '#ffd166' : '#ff99a2';
-      ctx.fillRect(cx, barY + 2, cellW, 2);
+      ctx.fillRect(cx, cellY, cellW, 2);
     }
   }
 }
@@ -551,14 +555,15 @@ function drawHud(ctx: CanvasRenderingContext2D, state: Readonly<WorldState>): vo
   ctx.fillText(`TIME ${timeLeft}`, VIEWPORT_WIDTH - 6, 9);
 
   if (state.bannerText) {
+    const bannerY = state.boss?.alive ? 44 : 28;
     ctx.fillStyle = 'rgba(15, 18, 30, 0.88)';
-    ctx.fillRect(46, 28, VIEWPORT_WIDTH - 92, 18);
+    ctx.fillRect(46, bannerY, VIEWPORT_WIDTH - 92, 18);
     ctx.strokeStyle = '#ffd23f';
     ctx.lineWidth = 1;
-    ctx.strokeRect(46, 28, VIEWPORT_WIDTH - 92, 18);
+    ctx.strokeRect(46, bannerY, VIEWPORT_WIDTH - 92, 18);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe97d';
-    ctx.fillText(state.bannerText, VIEWPORT_WIDTH / 2, 37);
+    ctx.fillText(state.bannerText, VIEWPORT_WIDTH / 2, bannerY + 9);
   }
 }
 
