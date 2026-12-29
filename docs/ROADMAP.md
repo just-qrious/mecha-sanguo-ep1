@@ -30,9 +30,9 @@ Designed so every milestone completes a full **Layer 2 Multi-Agent TDD** cycle, 
   - Implemented `src/render/sprites.ts`, `src/render/renderer.ts`, `index.html`, `src/styles.css` (Portrait handheld + Landscape safe areas, `100dvh`), and `src/main.ts` (multi-touch + keyboard + `visibilitychange` auto-pause + offline save persistence).
   - Exit Gate: `npm test` (135/135) + `npm run build` (0 errors, Workbox SW generated) Green, `git diff tests/` clean, committed to `main`.
 
-- [ ] **M5 — 8-bit Chiptune Audio & Offline PWA Assets** *(Track: Normal Feature)*
-  - Implement `chiptune.ts` (iOS `touchend`/`click` AudioContext unlock, `currentTime` lookahead BGM, retro SFX, `visibilitychange` auto-pause) and generate real PNG PWA icons (`apple-touch-icon-180.png`, `icon-192.png`, `icon-512.png`).
-  - Exit Gate: `npm test` + `npm run build` (Workbox SW generated) Green, committed to `main`.
+- [x] **M5 — 8-bit Chiptune Audio & Offline PWA Assets** *(Track: Normal Feature — 145/145 tests Green, 89.85 KiB offline PWA precache)*
+  - Implemented `src/audio/chiptune.ts` (iOS `touchend`/`click` unlock, `AudioContext.currentTime` 64-step pentatonic lookahead BGM, 12 procedural 8-bit SFX, `visibilitychange` suspend/resume), wired into `src/main.ts`, and generated 3 original pixel-art PNG PWA icons (`public/apple-touch-icon-180.png`, `public/icon-192.png`, `public/icon-512.png`).
+  - Exit Gate: `npm test` (145/145) + `npm run build` (Workbox SW precaches 11 entries incl. all 3 PNGs) Green, `git diff tests/` clean, committed to `main`.
 
 - [ ] **M6 — Final Fresh-Context Audit & Live Mobile Viewport Playtest** *(Track: High-Risk Audit + QA)*
   - Fresh read-only `research` Auditor verifies `tests/` integrity, zero external network calls, and IP safety.

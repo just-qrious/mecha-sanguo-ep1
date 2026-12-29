@@ -1,8 +1,9 @@
 /**
- * Browser Bootstrap, Multi-Touch/Keyboard Loop, Save Persistence & Retro Audio (M4).
+ * Browser Bootstrap, Multi-Touch/Keyboard Loop, Save Persistence & Retro Audio (M4/M5).
  */
 
 import './styles.css';
+import { createChiptuneEngine } from './audio/chiptune';
 import { mergeInputs, resolveTouchesToInput } from './engine/input';
 import { clampDt } from './engine/physics';
 import { loadSaveData, persistSaveData } from './engine/storage';
@@ -33,95 +34,6 @@ function getRequiredElement<T extends HTMLElement>(id: string): T {
     throw new Error(`Missing required DOM element: #${id}`);
   }
   return el as T;
-}
-
-class RetroSfx {
-  private ctx: AudioContext | null = null;
-
-  unlock(): void {
-    try {
-      const AudioCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtor) {
-        return;
-      }
-      if (!this.ctx) {
-        this.ctx = new AudioCtor();
-      }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
-    } catch {
-      // Audio is strictly optional.
-    }
-  }
-
-  private beep(freqStart: number, freqEnd: number, duration: number, type: OscillatorType, gainPeak = 0.08): void {
-    if (!this.ctx || this.ctx.state !== 'running') {
-      return;
-    }
-    try {
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freqStart, now);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
-      gain.gain.setValueAtTime(gainPeak, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + duration);
-    } catch {
-      // Safely ignore audio failures.
-    }
-  }
-
-  playEvents(events: readonly WorldEvent[], muted: boolean): void {
-    if (muted || events.length === 0) {
-      return;
-    }
-    for (let i = 0; i < events.length; i++) {
-      switch (events[i]) {
-        case 'jump':
-          this.beep(260, 520, 0.09, 'square', 0.06);
-          break;
-        case 'attack':
-          this.beep(480, 180, 0.07, 'sawtooth', 0.05);
-          break;
-        case 'stomp':
-          this.beep(190, 420, 0.08, 'triangle', 0.08);
-          break;
-        case 'powerup':
-          this.beep(440, 880, 0.2, 'square', 0.07);
-          break;
-        case 'secret_found':
-          this.beep(587, 1174, 0.28, 'triangle', 0.09);
-          break;
-        case 'diaochan_meet':
-          this.beep(523, 784, 0.3, 'sine', 0.08);
-          break;
-        case 'boss_hit':
-          this.beep(180, 90, 0.1, 'square', 0.08);
-          break;
-        case 'boss_defeated':
-        case 'bridge_cut':
-          this.beep(220, 55, 0.35, 'sawtooth', 0.09);
-          break;
-        case 'hurt':
-          this.beep(240, 80, 0.18, 'sawtooth', 0.08);
-          break;
-        case 'stage_clear':
-          this.beep(523, 1046, 0.32, 'square', 0.08);
-          break;
-        case 'game_over':
-          this.beep(260, 95, 0.4, 'triangle', 0.09);
-          break;
-      }
-    }
-  }
 }
 
 function elementToRect(el: HTMLElement): Rect {
@@ -165,8 +77,8 @@ function main(): void {
     stage4: getRequiredElement<HTMLButtonElement>('btn-route-stage4'),
   };
 
-  const sfx = new RetroSfx();
   let world: WorldState = createInitialWorldState(loadSaveData());
+  const audio = createChiptuneEngine({ muted: world.saveData.muted });
   let selectedStage4Faction: FactionId = 'wei';
 
   // Input state
@@ -225,8 +137,17 @@ function main(): void {
     if (lastSyncedScreen === world.screen && lastSyncedSaveJson === saveJson) {
       return;
     }
+    const screenChanged = lastSyncedScreen !== world.screen;
     lastSyncedScreen = world.screen;
     lastSyncedSaveJson = saveJson;
+
+    if (screenChanged) {
+      if (world.screen === 'playing') {
+        audio.startBgm();
+      } else {
+        audio.stopBgm();
+      }
+    }
 
     overlay.dataset.screen = world.screen;
     btnMute.textContent = world.saveData.muted ? '🔇 靜音' : '🔊 音效';
@@ -263,14 +184,14 @@ function main(): void {
   };
 
   const launchStage = (stageId: StageId, faction: FactionId): void => {
-    sfx.unlock();
+    audio.unlockOnGesture();
     world = startStage(world, stageId, faction);
     prevMergedRaw = { ...EMPTY_RAW };
     syncUi();
   };
 
   const toggleMute = (): void => {
-    sfx.unlock();
+    audio.unlockOnGesture();
     world = {
       ...world,
       saveData: {
@@ -280,19 +201,20 @@ function main(): void {
         muted: !world.saveData.muted,
       },
     };
+    audio.setMuted(world.saveData.muted);
     persistSaveData(world.saveData);
     syncUi();
   };
 
   const handlePauseToggle = (): void => {
-    sfx.unlock();
+    audio.unlockOnGesture();
     world = togglePause(world);
     syncUi();
   };
 
   // Overlay UI button bindings
   getRequiredElement('btn-start-title').addEventListener('click', () => {
-    sfx.unlock();
+    audio.unlockOnGesture();
     goToScreen('route_select');
   });
   routeButtons.wei.addEventListener('click', () => launchStage('route_wei', 'wei'));
@@ -342,7 +264,7 @@ function main(): void {
       return;
     }
     e.preventDefault();
-    sfx.unlock();
+    audio.unlockOnGesture();
     const list: TouchPoint[] = [];
     for (let i = 0; i < e.touches.length; i++) {
       const t = e.touches[i];
@@ -364,7 +286,7 @@ function main(): void {
   ): void => {
     if (!el) return;
     const set = (down: boolean) => {
-      if (down) sfx.unlock();
+      if (down) audio.unlockOnGesture();
       pointerButtonState = { ...pointerButtonState, [key]: down };
     };
     el.addEventListener('pointerdown', (e) => {
@@ -391,9 +313,13 @@ function main(): void {
   bindPointerControl(mirrorB, 'jump');
   bindPointerControl(mirrorA, 'action');
 
+  // Global audio unlock on gesture events
+  window.addEventListener('touchend', () => audio.unlockOnGesture(), { passive: true });
+  window.addEventListener('click', () => audio.unlockOnGesture());
+
   // Keyboard bindings
   window.addEventListener('keydown', (e) => {
-    sfx.unlock();
+    audio.unlockOnGesture();
     if (
       e.code === 'ArrowLeft' ||
       e.code === 'ArrowRight' ||
@@ -464,11 +390,16 @@ function main(): void {
     pointerButtonState = { ...EMPTY_RAW };
   });
 
-  // Auto-pause when tab/app goes into background on iOS/desktop
+  // Auto-pause & audio lifecycle when tab/app goes into background on iOS/desktop
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && world.screen === 'playing') {
-      world = togglePause(world);
-      syncUi();
+    if (document.hidden) {
+      audio.suspendOnHide();
+      if (world.screen === 'playing') {
+        world = togglePause(world);
+        syncUi();
+      }
+    } else {
+      audio.resumeOnReturn();
     }
   });
 
@@ -521,7 +452,9 @@ function main(): void {
         const prevScreen = world.screen;
         world = stepWorld(world, mergedInput, FIXED_DT);
         if (world.events.length > 0) {
-          sfx.playEvents(world.events, world.saveData.muted);
+          for (const ev of world.events) {
+            audio.playEvent(ev);
+          }
           if (shouldPersistForEvents(world.events) || world.screen !== prevScreen) {
             persistSaveData(world.saveData);
           }
