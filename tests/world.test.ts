@@ -908,4 +908,40 @@ describe('World State Machine', () => {
     expect(e1After?.alive).toBe(false);
     expect(e2After?.alive).toBe(false);
   });
+
+  it('regression: route_wu DryWellPortal has clear open sky directly above it and collecting secrets sets descriptive bannerText', () => {
+    const wuLevel = parseLevel(CAMPAIGN_STAGES.route_wu);
+    const well = findTileCoords(wuLevel, TileType.DryWellPortal);
+    expect(well).not.toBeNull();
+
+    for (let r = 0; r < well!.row; r++) {
+      expect(wuLevel.grid.getTile(well!.col, r)).toBe(TileType.Empty);
+    }
+
+    const started = startStage(createInitialWorldState(), 'route_wu', 'wu');
+    expect(started.secretItem).not.toBeNull();
+    expect(started.secretItem!.id).toBe('imperialSeal');
+
+    const ontoSecret: WorldState = {
+      ...started,
+      bannerText: null,
+      bannerTimer: 0,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: started.secretItem!.x,
+          y: started.secretItem!.y,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const afterSecret = stepWorld(ontoSecret, IDLE_INPUT, FIXED_DT);
+    expect(afterSecret.secretItem?.collected).toBe(true);
+    expect(afterSecret.bannerText).not.toBeNull();
+    expect(afterSecret.bannerText!).toContain('玉璽');
+    expect(afterSecret.bannerTimer).toBeGreaterThan(0);
+  });
 });

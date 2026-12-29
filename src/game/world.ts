@@ -761,8 +761,15 @@ export function stepWorld(
     state.saveData = recordSecretFound(state.saveData, state.secretItem.id);
     if (state.secretItem.id === 'sevenStarBlade') {
       state.hero.sevenStarBoost = true;
+      state.bannerText = '獲得暗線秘寶【七星寶刀】第4關威力強化！';
+      state.bannerTimer = 2.6;
     } else if (state.secretItem.id === 'imperialSeal') {
       state.hero.imperialShield = true;
+      state.bannerText = '枯井撈起【傳國玉璽】第4關獲得護國金盾！';
+      state.bannerTimer = 2.6;
+    } else if (state.secretItem.id === 'chainLetter') {
+      state.bannerText = '獲得【王允連環密信】第4關見貂蟬觸發真連環計！';
+      state.bannerTimer = 2.6;
     }
     events.push('secret_found');
   }

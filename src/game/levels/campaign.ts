@@ -131,10 +131,12 @@ function buildRouteWu(): StageDefinition {
   fillRect(g, 24, 27, 12, 13, '#');
 
   // Dry well alcove co-located with Imperial Seal secret
+  setTile(g, 31, 13, '#');
   setTile(g, 32, 13, 'W');
-  setTile(g, 31, 10, 'B');
-  setTile(g, 32, 10, '?');
-  setTile(g, 33, 10, 'B');
+  setTile(g, 33, 13, '#');
+  setTile(g, 36, 10, 'B');
+  setTile(g, 37, 10, '?');
+  setTile(g, 38, 10, 'B');
 
   // Arena back wall & elevated side ledge
   fillRect(g, 60, 62, 11, 11, 'B');
