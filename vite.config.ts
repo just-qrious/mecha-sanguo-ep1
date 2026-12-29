@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  base: '/mecha-sanguo-ep1/',
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
@@ -11,6 +12,8 @@ export default defineConfig({
         short_name: '機甲三國傳',
         lang: 'zh-Hant',
         description: '三國演義 × 機甲輔料 單機離線 2D 動作過關手機遊戲（第一集：討董篇）',
+        start_url: '/mecha-sanguo-ep1/',
+        scope: '/mecha-sanguo-ep1/',
         theme_color: '#141824',
         background_color: '#141824',
         display: 'standalone',
