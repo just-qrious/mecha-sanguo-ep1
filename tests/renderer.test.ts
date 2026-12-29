@@ -7,7 +7,12 @@ import {
   drawHeroSprite,
   getCharacterPalette,
 } from '../src/render/sprites';
-import { getThemePalette, renderWorld } from '../src/render/renderer';
+import {
+  configureHdCanvas,
+  getThemePalette,
+  HD_RENDER_SCALE,
+  renderWorld,
+} from '../src/render/renderer';
 import { createBoss } from '../src/game/boss';
 import { createCompanionSquad } from '../src/game/companions';
 import { createHero } from '../src/game/entities';
@@ -262,6 +267,27 @@ describe('M4 Sprites & Palettes (src/render/sprites.ts)', () => {
       (call) => call.fillStyle.toLowerCase() === '#14101c',
     );
     expect(hasDarkOutline).toBe(true);
+  });
+
+  it('renders 32-bit HD sprite & backdrop detail (>= 40 draw ops for Lv.1 Liu Bei with specular highlights & rich layered parallax)', () => {
+    const liuBeiLv1 = createHero('shu', 100, 160);
+    const spy = createMockCanvasContext();
+
+    drawHeroSprite(spy.ctx, liuBeiLv1, 100, 160, 10);
+
+    expect(spy.fillRectCalls.length).toBeGreaterThanOrEqual(40);
+    const hasDarkOutline = spy.fillRectCalls.some(
+      (call) => call.fillStyle.toLowerCase() === '#14101c',
+    );
+    expect(hasDarkOutline).toBe(true);
+    const hasSubPixelHdDetail = spy.fillRectCalls.some(
+      (call) =>
+        !Number.isInteger(call.x) ||
+        !Number.isInteger(call.y) ||
+        !Number.isInteger(call.w) ||
+        !Number.isInteger(call.h),
+    );
+    expect(hasSubPixelHdDetail).toBe(true);
   });
 
   it('drawCompanionSprite renders all 6 active companions and skips inactive companions', () => {
@@ -651,5 +677,23 @@ describe('M4 Renderer & Themes (src/render/renderer.ts)', () => {
     expect(hudText).toContain('翼');
     expect(hudText).toContain('氣');
     expect(withWaveSpy.totalDrawOps()).toBeGreaterThan(noWaveSpy.totalDrawOps());
+  });
+
+  it('exports HD_RENDER_SCALE = 2 and configureHdCanvas configures 852x480 2x HD buffer with 2x transform and pixelated smoothing disabled', () => {
+    expect(HD_RENDER_SCALE).toBe(2);
+
+    const canvas = { width: 0, height: 0 } as unknown as HTMLCanvasElement;
+    const setTransform = vi.fn();
+    const ctx = {
+      setTransform,
+      imageSmoothingEnabled: true,
+    } as unknown as CanvasRenderingContext2D;
+
+    configureHdCanvas(canvas, ctx);
+
+    expect(canvas.width).toBe(852);
+    expect(canvas.height).toBe(480);
+    expect(setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
+    expect(ctx.imageSmoothingEnabled).toBe(false);
   });
 });

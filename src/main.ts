@@ -17,7 +17,7 @@ import {
 } from './engine/types';
 import { createInitialWorldState, startStage, stepWorld, togglePause } from './game/world';
 import type { GameScreen, StageId, WorldEvent, WorldState } from './game/worldTypes';
-import { renderWorld } from './render/renderer';
+import { configureHdCanvas, renderWorld } from './render/renderer';
 
 const MAX_ACCUM_DT = FIXED_DT * 6;
 
@@ -57,6 +57,7 @@ function main(): void {
   if (!ctx) {
     throw new Error('Could not acquire 2D rendering context');
   }
+  configureHdCanvas(canvas, ctx);
 
   const overlay = getRequiredElement<HTMLElement>('ui-overlay');
   const btnPause = getRequiredElement<HTMLButtonElement>('btn-pause');

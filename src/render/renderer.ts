@@ -1,5 +1,5 @@
 /**
- * 16-bit Retro World, Tilemap, Parallax Backdrop, HUD, and Overlay Renderer (M4).
+ * 32-bit GBA/PS1 HD World, Tilemap, Multi-Layer Parallax Backdrop, HUD & Overlay Renderer (M8).
  */
 
 import { TILE_SIZE, TileType, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from '../engine/types';
@@ -122,6 +122,28 @@ function countSecrets(state: Readonly<WorldState>): number {
   return (s.sevenStarBlade ? 1 : 0) + (s.imperialSeal ? 1 : 0) + (s.chainLetter ? 1 : 0);
 }
 
+/** HD internal buffer scale factor (2x logical 426x240 -> 852x480 crisp 32-bit pixels). */
+export const HD_RENDER_SCALE = 2 as const;
+
+/**
+ * Configure a canvas element and 2D context for crisp 2x HD (852x480) pixel art
+ * while keeping all gameplay & HUD coordinates in logical 426x240 space.
+ */
+export function configureHdCanvas(
+  canvas: { width: number; height: number },
+  ctx: Pick<CanvasRenderingContext2D, 'setTransform' | 'imageSmoothingEnabled'>,
+): void {
+  canvas.width = VIEWPORT_WIDTH * HD_RENDER_SCALE;
+  canvas.height = VIEWPORT_HEIGHT * HD_RENDER_SCALE;
+  ctx.setTransform(HD_RENDER_SCALE, 0, 0, HD_RENDER_SCALE, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+}
+
+/** Snap a logical value to the exact 1-HD-pixel grid (0.5 logical unit on 852x480 2x buffer). */
+function hpx(v: number): number {
+  return Math.round(v * 2) / 2;
+}
+
 function drawBackdrop(
   ctx: CanvasRenderingContext2D,
   theme: StageTheme,
@@ -129,87 +151,269 @@ function drawBackdrop(
   cameraX: number,
   frameTick: number,
 ): void {
-  // Multi-band retro sky gradient
-  const bands = 6;
-  const bandH = Math.ceil(VIEWPORT_HEIGHT / bands);
-  for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i < 2 ? palette.skyTop : i === bands - 1 ? palette.skyBottom : palette.skyTop;
-    ctx.fillRect(0, i * bandH, VIEWPORT_WIDTH, bandH);
-  }
+  // Multi-stop 32-bit atmospheric sky gradient
   const grad = ctx.createLinearGradient(0, 0, 0, VIEWPORT_HEIGHT);
-  grad.addColorStop(0, palette.skyTop);
-  grad.addColorStop(1, palette.skyBottom);
+  if (theme === 'dusk_wilds') {
+    grad.addColorStop(0, '#1d1430');
+    grad.addColorStop(0.28, palette.skyTop);
+    grad.addColorStop(0.58, '#7a3548');
+    grad.addColorStop(0.84, palette.skyBottom);
+    grad.addColorStop(1, '#f29f58');
+  } else if (theme === 'night_fortress') {
+    grad.addColorStop(0, '#050814');
+    grad.addColorStop(0.32, palette.skyTop);
+    grad.addColorStop(0.68, palette.skyBottom);
+    grad.addColorStop(1, '#2f4c7a');
+  } else if (theme === 'skybridge') {
+    grad.addColorStop(0, '#12264a');
+    grad.addColorStop(0.35, palette.skyTop);
+    grad.addColorStop(0.72, palette.skyBottom);
+    grad.addColorStop(1, '#8ee0f5');
+  } else {
+    grad.addColorStop(0, '#0d0407');
+    grad.addColorStop(0.3, palette.skyTop);
+    grad.addColorStop(0.68, palette.skyBottom);
+    grad.addColorStop(0.88, '#a63317');
+    grad.addColorStop(1, '#ff7722');
+  }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 
-  // Stars / embers / clouds depending on theme
+  // Sun / Moon orb with soft 32-bit multi-layer halo glow & rim highlight
+  const orbX = theme === 'lava_castle' ? 344 : 322;
+  const orbY = theme === 'dusk_wilds' ? 92 : 54;
+  const orbR = theme === 'dusk_wilds' ? 22 : 14;
+  const orbColor =
+    theme === 'night_fortress' ? '#dceaff' : theme === 'lava_castle' ? '#ff6a1a' : '#ffcf6e';
+  const haloColor =
+    theme === 'night_fortress' ? '#7aa8ff' : theme === 'lava_castle' ? '#ff3d00' : '#ff9944';
+  ctx.save();
+  ctx.globalAlpha = 0.14;
+  ctx.fillStyle = haloColor;
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, orbR * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.24;
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, orbR * 1.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = orbColor;
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, orbR, 0, Math.PI * 2);
+  ctx.fill();
+  // Specular crescent highlight on orb
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(orbX - orbR * 0.22, orbY - orbR * 0.22, orbR * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Atmospheric stars / translucent clouds / rising embers at 0.5-unit HD precision
   if (theme === 'night_fortress' || theme === 'dusk_wilds') {
-    for (let i = 0; i < 16; i++) {
-      const sx = ((i * 53 - cameraX * 0.08) % VIEWPORT_WIDTH + VIEWPORT_WIDTH) % VIEWPORT_WIDTH;
-      const sy = 22 + ((i * 29) % 72);
-      const twinkle = (Math.floor(frameTick / 18) + i) % 3 === 0 ? 2 : 1;
-      ctx.fillStyle = theme === 'dusk_wilds' ? '#ffe9b3' : '#d8e8ff';
-      ctx.fillRect(Math.round(sx), Math.round(sy), twinkle, twinkle);
+    for (let i = 0; i < 28; i++) {
+      const sx = hpx(((i * 47.5 - cameraX * 0.06) % VIEWPORT_WIDTH + VIEWPORT_WIDTH) % VIEWPORT_WIDTH);
+      const sy = hpx(18 + ((i * 23.5) % 86));
+      const twinkle = (Math.floor(frameTick / 16) + i) % 4 === 0;
+      const starColor = theme === 'dusk_wilds' ? '#ffefc4' : '#dcecff';
+      ctx.fillStyle = starColor;
+      ctx.fillRect(sx, sy, twinkle ? 1 : 0.5, twinkle ? 1 : 0.5);
+      if (twinkle) {
+        ctx.save();
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx - 1, sy + 0.25, 3, 0.5);
+        ctx.fillRect(sx + 0.25, sy - 1, 0.5, 3);
+        ctx.restore();
+      }
     }
+    // Subtle drifting high-altitude dusk/night cloud bands
+    ctx.save();
+    ctx.globalAlpha = theme === 'dusk_wilds' ? 0.2 : 0.12;
+    for (let i = 0; i < 5; i++) {
+      const cx = hpx(
+        (((i * 108 - cameraX * 0.09 - frameTick * 0.08) % (VIEWPORT_WIDTH + 90)) +
+          (VIEWPORT_WIDTH + 90)) %
+          (VIEWPORT_WIDTH + 90) -
+          45,
+      );
+      const cy = hpx(34 + (i % 3) * 20);
+      ctx.fillStyle = theme === 'dusk_wilds' ? '#ffb385' : '#94b6e6';
+      ctx.fillRect(cx, cy, 38, 4);
+      ctx.fillRect(cx + 8, cy - 2.5, 22, 2.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx + 9, cy - 2.5, 18, 0.5);
+    }
+    ctx.restore();
   } else if (theme === 'skybridge') {
-    for (let i = 0; i < 6; i++) {
-      const cx = ((i * 96 - cameraX * 0.12) % (VIEWPORT_WIDTH + 60) + (VIEWPORT_WIDTH + 60)) % (VIEWPORT_WIDTH + 60) - 30;
-      const cy = 36 + (i % 3) * 24;
-      ctx.fillStyle = '#d4efff';
-      ctx.fillRect(Math.round(cx), cy, 28, 6);
-      ctx.fillRect(Math.round(cx + 6), cy - 4, 16, 4);
+    for (let i = 0; i < 8; i++) {
+      const cx = hpx(
+        (((i * 84 - cameraX * 0.1 - frameTick * 0.12) % (VIEWPORT_WIDTH + 80)) +
+          (VIEWPORT_WIDTH + 80)) %
+          (VIEWPORT_WIDTH + 80) -
+          40,
+      );
+      const cy = hpx(28 + (i % 4) * 20);
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = '#82c8eb';
+      ctx.fillRect(cx, cy + 2, 34, 4);
+      ctx.fillStyle = '#e0f6ff';
+      ctx.fillRect(cx + 2, cy, 30, 3.5);
+      ctx.fillRect(cx + 8, cy - 3.5, 18, 3.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx + 9, cy - 3.5, 16, 1);
+      ctx.restore();
     }
   } else {
-    // Rising molten embers in Luoyang lava castle
-    for (let i = 0; i < 14; i++) {
-      const ex = ((i * 39 + frameTick * 0.3) % VIEWPORT_WIDTH);
-      const ey = VIEWPORT_HEIGHT - (((i * 31 + frameTick * 0.9) % VIEWPORT_HEIGHT));
-      ctx.fillStyle = i % 2 === 0 ? '#ff9f43' : '#ffe066';
-      ctx.fillRect(Math.round(ex), Math.round(ey), 2, 2);
+    // Rising molten embers & ash streaks in Luoyang lava castle
+    for (let i = 0; i < 24; i++) {
+      const ex = hpx((i * 35.5 + Math.sin(frameTick * 0.04 + i) * 6 + frameTick * 0.25) % VIEWPORT_WIDTH);
+      const ey = hpx(VIEWPORT_HEIGHT - ((i * 27 + frameTick * (0.65 + (i % 3) * 0.25)) % VIEWPORT_HEIGHT));
+      ctx.fillStyle = i % 3 === 0 ? '#fff099' : i % 2 === 0 ? '#ff9f43' : '#ff5e1a';
+      ctx.fillRect(ex, ey, i % 4 === 0 ? 1.5 : 1, i % 4 === 0 ? 1.5 : 1);
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = '#ff6a00';
+      ctx.fillRect(ex, ey + 1.5, 0.5, 3);
+      ctx.restore();
     }
   }
 
-  // Sun / Moon orb
-  const orbX = theme === 'lava_castle' ? 350 : 326;
-  const orbY = theme === 'dusk_wilds' ? 92 : 52;
-  ctx.fillStyle = theme === 'night_fortress' ? '#dceaff' : theme === 'lava_castle' ? '#ff5e1a' : '#ffcf6e';
-  ctx.beginPath();
-  ctx.arc(orbX, orbY, theme === 'dusk_wilds' ? 22 : 14, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Far parallax mountain/castle silhouettes
-  const farScroll = Math.round(cameraX * 0.18);
-  ctx.fillStyle = palette.mountainFar;
-  for (let i = -1; i < 10; i++) {
-    const mx = i * 64 - (farScroll % 64);
-    if (theme === 'night_fortress' || theme === 'lava_castle') {
-      // Fortress crenellations
-      ctx.fillRect(mx, 134, 48, 106);
-      ctx.fillRect(mx + 6, 124, 10, 10);
-      ctx.fillRect(mx + 26, 124, 12, 10);
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(mx, VIEWPORT_HEIGHT);
-      ctx.lineTo(mx + 32, 122 + (i % 2) * 14);
-      ctx.lineTo(mx + 64, VIEWPORT_HEIGHT);
-      ctx.closePath();
-      ctx.fill();
-    }
+  // Parallax Layer 1 (far, 0.12x): layered mountain peaks with atmospheric rim highlight
+  const farScroll = hpx(cameraX * 0.12);
+  const farRim =
+    theme === 'dusk_wilds'
+      ? '#c97468'
+      : theme === 'night_fortress'
+        ? '#3f5f8f'
+        : theme === 'skybridge'
+          ? '#7ec5e8'
+          : '#8f3022';
+  for (let i = -1; i < 9; i++) {
+    const mx = hpx(i * 68 - (farScroll % 68));
+    const peakY = 104 + (Math.abs(i * 19) % 24);
+    ctx.fillStyle = palette.mountainFar;
+    ctx.beginPath();
+    ctx.moveTo(mx - 8, VIEWPORT_HEIGHT);
+    ctx.lineTo(mx + 34, peakY);
+    ctx.lineTo(mx + 76, VIEWPORT_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+    // Sun/moonward ridge rim highlight
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    ctx.strokeStyle = farRim;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(mx + 34, peakY);
+    ctx.lineTo(mx + 70, VIEWPORT_HEIGHT);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Near parallax ridges
-  const nearScroll = Math.round(cameraX * 0.36);
-  ctx.fillStyle = palette.mountainNear;
+  // Parallax Layer 2 (mid, 0.24x): Ancient Chinese palace pagoda silhouettes with illuminated windows
+  const midScroll = hpx(cameraX * 0.24);
+  const pagodaColor =
+    theme === 'dusk_wilds'
+      ? '#422238'
+      : theme === 'night_fortress'
+        ? '#121d33'
+        : theme === 'skybridge'
+          ? '#234669'
+          : '#2b0e12';
+  const windowColor =
+    theme === 'lava_castle' ? '#ff7b29' : theme === 'skybridge' ? '#7ce8ff' : '#ffd166';
+  const windowGlow = Math.floor(frameTick / 20) % 2 === 0 ? 0.85 : 0.65;
+  for (let i = -1; i < 6; i++) {
+    const pxBase = hpx(i * 108 - (midScroll % 108) + 18);
+    const towerTall = Math.abs(i) % 2 === 0;
+    const baseY = 176;
+    const tiers = towerTall ? 3 : 2;
+    ctx.fillStyle = pagodaColor;
+    // Lower hall body
+    ctx.fillRect(pxBase, baseY - 12, 34, 68);
+    for (let t = 0; t < tiers; t++) {
+      const tw = 30 - t * 6;
+      const ty = baseY - 18 - t * 14;
+      const tx = pxBase + (34 - tw) / 2;
+      // Tier body
+      ctx.fillRect(tx + 2, ty, tw - 4, 12);
+      // Upturned eaves roof silhouette
+      ctx.fillRect(tx - 5, ty - 2, tw + 10, 2.5);
+      ctx.fillRect(tx - 7, ty - 3.5, 4, 1.5);
+      ctx.fillRect(tx + tw + 3, ty - 3.5, 4, 1.5);
+      ctx.fillRect(tx - 2, ty - 4, tw + 4, 2);
+      // Crisp 0.5px eave highlight
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = farRim;
+      ctx.fillRect(tx - 6, ty - 3.5, tw + 12, 0.5);
+      ctx.restore();
+      // Illuminated palace lattice windows
+      ctx.save();
+      ctx.globalAlpha = windowGlow;
+      ctx.fillStyle = windowColor;
+      ctx.fillRect(tx + tw / 2 - 4, ty + 3.5, 2.5, 4);
+      ctx.fillRect(tx + tw / 2 + 1.5, ty + 3.5, 2.5, 4);
+      ctx.restore();
+    }
+    // Spire finial atop roof
+    const topY = baseY - 18 - (tiers - 1) * 14 - 4;
+    ctx.fillStyle = pagodaColor;
+    ctx.fillRect(pxBase + 16, topY - 7, 2, 7);
+    ctx.fillRect(pxBase + 15.5, topY - 8.5, 3, 1.5);
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = windowColor;
+    ctx.fillRect(pxBase + 16.5, topY - 8, 1, 1);
+    ctx.restore();
+  }
+
+  // Parallax Layer 3 (near, 0.4x): detailed ridges / bridge arches / battlement parapets
+  const nearScroll = hpx(cameraX * 0.4);
   for (let i = -1; i < 12; i++) {
-    const nx = i * 48 - (nearScroll % 48);
-    ctx.fillRect(nx, 174 + (i % 3) * 8, 48, 66);
-    if (theme === 'skybridge') {
-      // Bridge arches
-      ctx.fillStyle = '#1b355e';
-      ctx.fillRect(nx + 12, 198, 24, 42);
+    const nx = hpx(i * 48 - (nearScroll % 48));
+    const ridgeY = 174 + (Math.abs(i) % 3) * 8;
+    ctx.fillStyle = palette.mountainNear;
+    ctx.fillRect(nx, ridgeY, 48, 66);
+    // Crisp 0.5px top rim highlight
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = palette.accent;
+    ctx.fillRect(nx, ridgeY, 48, 0.5);
+    ctx.restore();
+    if (theme === 'night_fortress' || theme === 'lava_castle') {
       ctx.fillStyle = palette.mountainNear;
+      ctx.fillRect(nx + 4, ridgeY - 4, 8, 4);
+      ctx.fillRect(nx + 20, ridgeY - 4, 8, 4);
+      ctx.fillRect(nx + 36, ridgeY - 4, 8, 4);
+    } else if (theme === 'skybridge') {
+      // Bridge arches with recessed stone highlight
+      ctx.fillStyle = '#14294a';
+      ctx.fillRect(nx + 12, 198, 24, 42);
+      ctx.fillStyle = '#3b6d96';
+      ctx.fillRect(nx + 11.5, 197.5, 25, 0.5);
     }
   }
+
+  // Soft atmospheric horizon mist separating parallax background from crisp gameplay plane
+  const mist = ctx.createLinearGradient(0, 168, 0, VIEWPORT_HEIGHT);
+  mist.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  mist.addColorStop(
+    1,
+    theme === 'lava_castle'
+      ? 'rgba(255, 90, 20, 0.16)'
+      : theme === 'skybridge'
+        ? 'rgba(180, 240, 255, 0.18)'
+        : theme === 'night_fortress'
+          ? 'rgba(70, 110, 180, 0.15)'
+          : 'rgba(240, 150, 90, 0.16)',
+  );
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 168, VIEWPORT_WIDTH, VIEWPORT_HEIGHT - 168);
 }
 
 function drawTileGrid(
@@ -575,50 +779,81 @@ function drawSecretItem(
   if (!item.revealed || item.collected) {
     return;
   }
-  const bob = Math.round(Math.sin(frameTick * 0.16) * 2);
-  const x = Math.round(screenX);
-  const y = Math.round(screenY + bob);
+  const bob = hpx(Math.sin(frameTick * 0.16) * 2);
+  const x = hpx(screenX);
+  const y = hpx(screenY + bob);
 
-  // Pulsing vertical golden-cyan beacon beam rising above uncollected revealed secret item
+  // Multi-layer 32-bit bloom beacon beam rising above uncollected revealed secret item
   ctx.save();
   const beamPulse = Math.floor(frameTick / 6) % 2;
-  ctx.globalAlpha = beamPulse === 0 ? 0.4 : 0.25;
+  ctx.globalAlpha = beamPulse === 0 ? 0.18 : 0.11;
+  ctx.fillStyle = '#3ce3ff';
+  ctx.fillRect(x - 1, y - 62, item.w + 2, 62);
+  ctx.globalAlpha = beamPulse === 0 ? 0.42 : 0.28;
   ctx.fillStyle = beamPulse === 0 ? '#ffe169' : '#3ce3ff';
-  ctx.fillRect(x + 2, y - 56, item.w - 4, 56);
-  ctx.globalAlpha = beamPulse === 0 ? 0.58 : 0.34;
+  ctx.fillRect(x + 2, y - 58, item.w - 4, 58);
+  ctx.globalAlpha = beamPulse === 0 ? 0.7 : 0.44;
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x + 5, y - 56, 2, 56);
+  ctx.fillRect(x + 5, y - 58, 1.5, 58);
+  // Rising 0.5px HD sparkle motes inside beacon
+  for (let i = 0; i < 4; i++) {
+    const moteY = hpx(y - ((frameTick * 0.8 + i * 14) % 52));
+    const moteX = hpx(x + 2 + ((i * 3.5) % 8));
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#ffe885';
+    ctx.fillRect(moteX, moteY, 1, 1);
+  }
   ctx.restore();
 
-  // Pulsing golden halo
+  // Soft pulsing golden radial halo
   ctx.save();
-  ctx.globalAlpha = 0.55;
+  ctx.globalAlpha = 0.24;
   ctx.fillStyle = '#ffe169';
+  ctx.fillRect(x - 4, y - 4, item.w + 8, item.h + 8);
+  ctx.globalAlpha = 0.55;
   ctx.fillRect(x - 2, y - 2, item.w + 4, item.h + 4);
   ctx.restore();
 
   if (item.id === 'sevenStarBlade') {
+    ctx.fillStyle = '#14101c';
+    ctx.fillRect(x + 1.5, y + 0.5, 9, 11);
     ctx.fillStyle = '#1f2d40';
     ctx.fillRect(x + 2, y + 1, 8, 10);
     ctx.fillStyle = '#70e1ff';
-    ctx.fillRect(x + 5, y, 2, 8);
+    ctx.fillRect(x + 4.5, y - 0.5, 3, 8.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 5.5, y, 0.5, 7);
     ctx.fillStyle = '#f5c542';
     ctx.fillRect(x + 2, y + 7, 8, 2);
     ctx.fillRect(x + 5, y + 9, 2, 3);
+    ctx.fillStyle = '#fff5b0';
+    ctx.fillRect(x + 2.5, y + 7, 3, 0.5);
   } else if (item.id === 'imperialSeal') {
+    ctx.fillStyle = '#14101c';
+    ctx.fillRect(x + 0.5, y + 2.5, 11, 9);
     ctx.fillStyle = '#13543a';
     ctx.fillRect(x + 1, y + 3, 10, 8);
     ctx.fillStyle = '#38e89e';
     ctx.fillRect(x + 2, y + 4, 8, 6);
+    ctx.fillStyle = '#b8ffdf';
+    ctx.fillRect(x + 2.5, y + 4.5, 6, 1);
     ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(x + 4, y + 1, 4, 3);
+    ctx.fillRect(x + 4, y + 0.5, 4, 3.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 4.5, y + 1, 1.5, 1);
   } else {
+    ctx.fillStyle = '#14101c';
+    ctx.fillRect(x + 0.5, y + 1.5, 11, 9);
     ctx.fillStyle = '#6b1d35';
     ctx.fillRect(x + 1, y + 2, 10, 8);
     ctx.fillStyle = '#f7e1c1';
     ctx.fillRect(x + 2, y + 3, 8, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 2.5, y + 3.5, 7, 0.5);
     ctx.fillStyle = '#e03e52';
     ctx.fillRect(x + 4, y + 5, 4, 2);
+    ctx.fillStyle = '#ff9aa8';
+    ctx.fillRect(x + 4.5, y + 5, 1.5, 0.5);
   }
 }
 
@@ -629,20 +864,40 @@ function drawProjectile(
   screenY: number,
   frameTick: number,
 ): void {
-  const x = Math.round(screenX);
-  const y = Math.round(screenY);
+  const x = hpx(screenX);
+  const y = hpx(screenY);
   const flash = Math.floor(frameTick / 3) % 2;
 
   switch (proj.kind) {
     case 'beam_wave':
+      ctx.save();
+      ctx.globalAlpha = 0.3;
       ctx.fillStyle = '#3ce3ff';
-      ctx.fillRect(x, y + 1, proj.w, proj.h - 2);
+      ctx.fillRect(x - 1.5, y - 1, proj.w + 3, proj.h + 2);
+      ctx.restore();
+      ctx.fillStyle = '#1b88cc';
+      ctx.fillRect(x, y + 0.5, proj.w, proj.h - 1);
+      ctx.fillStyle = '#3ce3ff';
+      ctx.fillRect(x + 0.5, y + 1, proj.w - 1, proj.h - 2);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x + 2, y + 2, proj.w - 4, proj.h - 4);
+      ctx.fillRect(x + 2, y + 1.5, proj.w - 3.5, Math.max(1, proj.h - 3));
+      // 0.5px trailing shimmer spark
+      ctx.fillStyle = flash === 0 ? '#a8f8ff' : '#ffffff';
+      ctx.fillRect(x - 2, y + proj.h * 0.5, 1.5, 0.5);
       break;
     case 'charged_super_wave': {
-      // Giant 28x18 golden-cyan piercing crescent wave with bright white core & trailing sparks
+      // Giant 28x18 golden-cyan piercing crescent wave with 32-bit bloom & HD spark trail
       const dir = proj.vx >= 0 ? 1 : -1;
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#3ce3ff';
+      ctx.fillRect(x - 2, y - 2, proj.w + 4, proj.h + 4);
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = '#ffe169';
+      ctx.fillRect(x - 0.5, y - 0.5, proj.w + 1, proj.h + 1);
+      ctx.restore();
+      ctx.fillStyle = '#1c96d4';
+      ctx.fillRect(x + 0.5, y - 0.5, proj.w - 1, proj.h + 1);
       ctx.fillStyle = '#3ce3ff';
       ctx.fillRect(x + 1, y, proj.w - 2, proj.h);
       ctx.fillStyle = flash === 0 ? '#ffe169' : '#ffd23f';
@@ -654,57 +909,113 @@ function drawProjectile(
       ctx.fillRect(dir === 1 ? x + proj.w - 4 : x, y + 5, 4, proj.h - 10);
       // Inner white beam core
       ctx.fillRect(x + 6, y + 6, proj.w - 12, proj.h - 12);
-      // Trailing sparks
+      // Crisp 0.5px HD trailing sparks
       const trailX = dir === 1 ? x - 4 : x + proj.w;
       ctx.fillStyle = flash === 0 ? '#ffffff' : '#ffe169';
-      ctx.fillRect(trailX, y + 3, 3, 2);
-      ctx.fillRect(trailX + (dir === 1 ? -3 : 2), y + proj.h - 5, 3, 2);
+      ctx.fillRect(trailX, y + 2.5, 2.5, 1.5);
+      ctx.fillRect(trailX + (dir === 1 ? -3.5 : 2.5), y + proj.h - 4.5, 2.5, 1.5);
+      ctx.fillStyle = '#70f3ff';
+      ctx.fillRect(trailX + (dir === 1 ? -2 : 1.5), y + proj.h * 0.5 - 0.5, 3, 1);
       break;
     }
     case 'arrow_eyeball':
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#ff5252';
+      ctx.fillRect(x + proj.w - 6, y - 1, 7, proj.h + 2);
+      ctx.restore();
+      ctx.fillStyle = '#14101c';
+      ctx.fillRect(x - 0.5, y + 1.5, proj.w - 2, 3);
       ctx.fillStyle = '#d9d9e6';
       ctx.fillRect(x, y + 2, proj.w - 3, 2);
       ctx.fillStyle = '#e03e3e';
       ctx.fillRect(x + proj.w - 5, y, 5, proj.h);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x + proj.w - 3, y + 2, 2, 2);
+      ctx.fillRect(x + proj.w - 3, y + 1.5, 2, 2);
+      ctx.fillStyle = '#14101c';
+      ctx.fillRect(x + proj.w - 2, y + 2, 1, 1);
       break;
     case 'beam_arrow':
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = '#3ce3ff';
+      ctx.fillRect(x - 1, y - 0.5, proj.w + 2, 6);
+      ctx.restore();
       ctx.fillStyle = '#3ce3ff';
       ctx.fillRect(x, y + 1, proj.w, 3);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x + 2, y + 2, proj.w - 3, 1);
+      ctx.fillRect(x + 2, y + 1.5, proj.w - 3, 1.5);
+      ctx.fillRect(x + proj.w - 1, y + 2, 1.5, 0.5);
       break;
     case 'crescent_beam':
+      ctx.save();
+      ctx.globalAlpha = 0.28;
       ctx.fillStyle = '#2ecc71';
-      ctx.fillRect(x + 2, y, proj.w - 4, proj.h);
+      ctx.fillRect(x + 0.5, y - 1.5, proj.w - 1, proj.h + 3);
+      ctx.restore();
+      ctx.fillStyle = '#16874a';
+      ctx.fillRect(x + 1.5, y, proj.w - 3, proj.h);
+      ctx.fillStyle = '#2ecc71';
+      ctx.fillRect(x + 2, y + 0.5, proj.w - 4, proj.h - 1);
       ctx.fillStyle = '#a8ffd0';
       ctx.fillRect(x + 4, y + 2, proj.w - 6, proj.h - 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + proj.w - 4, y + 2, 1.5, proj.h - 4);
       break;
     case 'flame_spear':
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      ctx.fillStyle = '#ff5a1f';
+      ctx.fillRect(x - 1.5, y - 1, proj.w + 3, proj.h + 2);
+      ctx.restore();
       ctx.fillStyle = flash === 0 ? '#ff5a1f' : '#ff9f1c';
       ctx.fillRect(x, y + 1, proj.w, proj.h - 2);
       ctx.fillStyle = '#fff08a';
-      ctx.fillRect(x + 4, y + 2, proj.w - 5, proj.h - 4);
+      ctx.fillRect(x + 3.5, y + 1.5, proj.w - 4.5, proj.h - 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + proj.w - 4, y + 2, 2.5, Math.max(1, proj.h - 4));
       break;
     case 'electric_spear':
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = '#56e3ff';
+      ctx.fillRect(x - 1, y - 0.5, proj.w + 2, 6.5);
+      ctx.restore();
       ctx.fillStyle = flash === 0 ? '#56e3ff' : '#ffe45e';
       ctx.fillRect(x, y + 1, proj.w, 2);
       ctx.fillRect(x + 2, y + 3, proj.w - 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 3, y + 2, proj.w - 5, 1);
       break;
     case 'steel_whip_wave':
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(x - 1, y - 0.5, proj.w + 2, proj.h + 1);
+      ctx.restore();
+      ctx.fillStyle = '#14101c';
+      ctx.fillRect(x - 0.5, y + 0.5, proj.w + 1, proj.h - 1);
       ctx.fillStyle = '#d4a024';
       ctx.fillRect(x, y + 1, proj.w, proj.h - 2);
       ctx.fillStyle = '#fff3b0';
-      ctx.fillRect(x + 2, y + 2, 4, 2);
-      ctx.fillRect(x + 9, y + 2, 4, 2);
+      ctx.fillRect(x + 2, y + 1.5, 4, 2);
+      ctx.fillRect(x + 9, y + 1.5, 4, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 2.5, y + 1.5, 1.5, 0.5);
       break;
     case 'enemy_fireball':
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      ctx.fillStyle = '#ff3d00';
+      ctx.fillRect(x - 1.5, y - 1.5, proj.w + 3, proj.h + 3);
+      ctx.restore();
       ctx.fillStyle = '#ff3d00';
       ctx.fillRect(x, y + 1, proj.w, proj.h - 2);
       ctx.fillRect(x + 1, y, proj.w - 2, proj.h);
       ctx.fillStyle = flash === 0 ? '#ffd166' : '#ffffff';
       ctx.fillRect(x + 2, y + 2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 2.5, y + 2.5, 1.5, 1.5);
       break;
   }
 }
@@ -1023,41 +1334,66 @@ function drawHeroEffects(
   if (!hero.alive) {
     return;
   }
-  const x = Math.round(screenX);
-  const y = Math.round(screenY);
+  const x = hpx(screenX);
+  const y = hpx(screenY);
 
-  // Thruster jet flames below hero boots/wings while hovering
+  // Lush 32-bit thruster jet exhaust plumes & HD sparks while hovering
   if (hero.isHovering) {
     const flare = Math.floor(frameTick / 2) % 2;
+    const plumeH = 6 + flare * 3;
+    ctx.save();
+    ctx.globalAlpha = 0.34;
     ctx.fillStyle = '#3ce3ff';
-    ctx.fillRect(x + 1, y + hero.body.h, 3, 5 + flare * 3);
-    ctx.fillRect(x + hero.body.w - 4, y + hero.body.h, 3, 5 + flare * 3);
+    ctx.fillRect(x - 0.5, y + hero.body.h - 0.5, 5.5, plumeH + 2.5);
+    ctx.fillRect(x + hero.body.w - 5, y + hero.body.h - 0.5, 5.5, plumeH + 2.5);
+    ctx.restore();
+    ctx.fillStyle = '#1fa3eb';
+    ctx.fillRect(x + 0.5, y + hero.body.h, 3.5, plumeH + 0.5);
+    ctx.fillRect(x + hero.body.w - 4, y + hero.body.h, 3.5, plumeH + 0.5);
+    ctx.fillStyle = '#3ce3ff';
+    ctx.fillRect(x + 1, y + hero.body.h, 2.5, plumeH - 0.5);
+    ctx.fillRect(x + hero.body.w - 3.5, y + hero.body.h, 2.5, plumeH - 0.5);
     ctx.fillStyle = flare === 0 ? '#ffe169' : '#ffffff';
-    ctx.fillRect(x + 2, y + hero.body.h, 1, 3 + flare * 2);
-    ctx.fillRect(x + hero.body.w - 3, y + hero.body.h, 1, 3 + flare * 2);
+    ctx.fillRect(x + 1.5, y + hero.body.h, 1.5, 3 + flare * 2);
+    ctx.fillRect(x + hero.body.w - 3, y + hero.body.h, 1.5, 3 + flare * 2);
+    // 0.5px falling thruster sparks
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 2, y + hero.body.h + plumeH + 1 + flare, 0.5, 1.5);
+    ctx.fillRect(x + hero.body.w - 2.5, y + hero.body.h + plumeH + 1.5 - flare * 0.5, 0.5, 1.5);
   }
 
-  // Golden charge aura (flashing ring & sparks when full)
+  // Animated 32-bit golden charge aura bloom & orbiting HD diamond sparks
   if (hero.chargeTimer > 0.15) {
     const isFull = hero.chargeTimer >= HERO_CHARGE_TIME - 1e-6;
     const pulse = Math.floor(frameTick / 3) % 2;
     ctx.save();
-    ctx.globalAlpha = isFull ? (pulse === 0 ? 0.72 : 0.45) : 0.38;
+    ctx.globalAlpha = isFull ? (pulse === 0 ? 0.28 : 0.16) : 0.14;
+    ctx.fillStyle = isFull && pulse === 0 ? '#3ce3ff' : '#ffe169';
+    ctx.fillRect(x - 4, y - 4, hero.body.w + 8, hero.body.h + 8);
+    ctx.globalAlpha = isFull ? (pulse === 0 ? 0.8 : 0.5) : 0.42;
     ctx.strokeStyle = isFull && pulse === 0 ? '#ffffff' : '#ffe169';
-    ctx.lineWidth = isFull ? 2 : 1;
-    ctx.strokeRect(x - 3, y - 3, hero.body.w + 6, hero.body.h + 6);
+    ctx.lineWidth = isFull ? 1.5 : 1;
+    ctx.strokeRect(x - 2.5, y - 2.5, hero.body.w + 5, hero.body.h + 5);
     if (isFull) {
-      ctx.fillStyle = pulse === 0 ? '#ffe169' : '#3ce3ff';
-      ctx.fillRect(x - 5, y + 2, 2, 2);
-      ctx.fillRect(x + hero.body.w + 3, y + 4, 2, 2);
-      ctx.fillRect(x + Math.floor(hero.body.w / 2), y - 6, 2, 2);
+      const orbit = frameTick * 0.25;
+      for (let i = 0; i < 4; i++) {
+        const ang = orbit + (i * Math.PI) / 2;
+        const sx = hpx(x + hero.body.w / 2 + Math.cos(ang) * (hero.body.w / 2 + 5));
+        const sy = hpx(y + hero.body.h / 2 + Math.sin(ang) * (hero.body.h / 2 + 4));
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#ffe169';
+        ctx.fillRect(sx - 0.5, sy - 0.5, 1.5, 1.5);
+        ctx.fillStyle = '#3ce3ff';
+        ctx.fillRect(sx - 1.5, sy, 3.5, 0.5);
+        ctx.fillRect(sx, sy - 1.5, 0.5, 3.5);
+      }
     }
     ctx.restore();
   }
 }
 
 /**
- * Render the complete 16-bit frame for the current WorldState onto the 426x240 canvas.
+ * Render the complete 32-bit HD frame onto the 852x480 (2x logical 426x240) canvas.
  */
 export function renderWorld(
   ctx: CanvasRenderingContext2D,
