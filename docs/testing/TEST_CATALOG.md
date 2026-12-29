@@ -9,7 +9,9 @@
 
 | Suite File | Coverage Scope | Status |
 | :--- | :--- | :--- |
-| *(Pending initial Red phase)* | `physics`, `input`, `companions`, `entities`, `boss`, `world` | Not yet created |
+| [tests/physics.test.ts](../../tests/physics.test.ts) | 34 tests — `clampDt`, `aabbOverlap`, `stepPhysicsBody` (purity, horizontal/sprint, X-then-Y collision, solid/non-solid tiles, jump cut, coyote time, jump buffer, moving platforms, ceiling bump, `InvisibleSecretBlock`) | Green (34/34) |
+| [tests/input.test.ts](../../tests/input.test.ts) | 8 tests — `resolveTouchesToInput` (single/multi-touch, half-open boundary slide, empty release, non-finite coords), `mergeInputs` (OR merge, rising-edge press, keyboard-touch handoff) | Green (8/8) |
+| [tests/storage.test.ts](../../tests/storage.test.ts) | 12 tests — `createDefaultSaveData`, `loadSaveData` (sanitization, malformed/non-object JSON, throwing storage, derived `stage4Unlocked` healing), `persistSaveData` (QuotaExceededError), `recordRouteClear`, `recordSecretFound`, `hasAllSecrets` | Green (12/12) |
 
 ## Regression Log
 

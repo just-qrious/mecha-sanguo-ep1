@@ -12,11 +12,11 @@ Designed so every milestone completes a full **Layer 2 Multi-Agent TDD** cycle, 
 - [x] **M0 — Repo, Git & Layer 2 TDD Scaffolding** (`ca4d645`)
   - Vite + TypeScript + Vitest + `vite-plugin-pwa`, `AGENTS.md`, `.agents/skills/multi-agent-tdd/SKILL.md`, `docs/testing/TEST_CATALOG.md`.
 
-- [ ] **M1 — Dependencies, Shared Contract, Physics, Input & Save Storage** *(Track: High-Risk / Complex)*
-  - Install dependencies (`npm install`).
-  - Architect produces verbatim Spec Contract (`src/engine/types.ts`).
-  - Red → Green → Audit for `physics.ts` (60Hz fixed step, X-then-Y AABB, variable jump, coyote time, jump buffer, moving platforms), `input.ts` (bounding-rect multi-touch + `touchcancel` + keyboard), `storage.ts` (3-route progress, 3 secret flags, high score, mute).
-  - Exit Gate: `physics.test.ts` + `input.test.ts` Green, `git diff tests/` clean, committed to `main`.
+- [x] **M1 — Dependencies, Shared Contract, Physics, Input & Save Storage** *(Track: High-Risk / Complex — 54/54 tests Green, Auditor PASS WITH NOTES)*
+  - Installed dependencies (`npm install` via `NODE_OPTIONS=--use-system-ca`).
+  - Architect produced verbatim Spec Contract (`src/engine/types.ts`).
+  - Red → Green → Audit for `physics.ts`, `input.ts`, `storage.ts` (`physics.test.ts` 34, `input.test.ts` 8, `storage.test.ts` 12).
+  - Exit Gate: 54/54 tests Green, `tsc --noEmit` 0 errors, Auditor PASS WITH NOTES, committed to `main`.
 
 - [ ] **M2 — 3-Faction Heroes, 2-Companion Trail & Enemy Combat** *(Track: High-Risk / Complex)*
   - Red → Green → Audit for `companions.ts` (14/28-frame Position Trail, custom companion attacks incl. Xiahou Dun arrow+eyeball & Huang Gai rigid steel whip, 8s shield-absorb respawn) and `entities.ts` (Cao Cao / Sun Jian / Liu Bei Lv.1–3 incl. Liu Bei giant earlobe whip, ceiling-safe upgrade, Yellow Turban & Xiliang Shield stomp/kick, power-ups).
