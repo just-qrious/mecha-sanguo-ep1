@@ -23,7 +23,13 @@ import {
   type StageDefinition,
   type WorldState,
 } from '../src/game/worldTypes';
-import { HERO_HITBOX_LV1 } from '../src/game/gameTypes';
+import {
+  ENEMY_STATS,
+  HERO_HITBOX_LV1,
+  SHELL_SLIDE_SPEED,
+  type EnemyEntity,
+  type PowerUpEntity,
+} from '../src/game/gameTypes';
 import { createDefaultSaveData } from '../src/engine/storage';
 import {
   FIXED_DT,
@@ -560,5 +566,141 @@ describe('World State Machine', () => {
       );
       expect(preSpawnedUpgrades).toEqual([]);
     }
+  });
+
+  it('regression: ground enemies turn at pitfall ledges and fall under gravity instead of floating over gaps', () => {
+    const pitRows = Array.from({ length: LEVEL_HEIGHT_TILES }, (_, r) =>
+      r === LEVEL_HEIGHT_TILES - 1
+        ? `${'#'.repeat(8)}${'.'.repeat(5)}${'#'.repeat(17)}`
+        : '.'.repeat(30),
+    );
+    const pitLevel = parseLevel(makeSimpleStageDef({ rows: pitRows }));
+    const floorTopY = (LEVEL_HEIGHT_TILES - 1) * TILE_SIZE;
+    const base = startStage(createInitialWorldState(), 'route_wei', 'wei');
+
+    // Part A: awake patrolling yellow_turban walking left toward pitfall ledge (col 13 -> col 12 pit)
+    const ytStats = ENEMY_STATS.yellow_turban;
+    const patroller: EnemyEntity = {
+      id: 'reg_patrol_ledge',
+      kind: 'yellow_turban',
+      state: 'patrol',
+      x: 13 * TILE_SIZE + 4,
+      y: floorTopY - ytStats.h,
+      w: ytStats.w,
+      h: ytStats.h,
+      vx: -ytStats.speed,
+      vy: 0,
+      facing: -1,
+      hp: ytStats.hp,
+      alive: true,
+      scoreValue: ytStats.scoreValue,
+    };
+
+    // Part B: awake xiliang_shield in shell_sliding directly over empty pitfall (col 9)
+    const shieldStats = ENEMY_STATS.xiliang_shield;
+    const initialShellY = floorTopY - shieldStats.h;
+    const slidingShell: EnemyEntity = {
+      id: 'reg_shell_pit',
+      kind: 'xiliang_shield',
+      state: 'shell_sliding',
+      x: 9 * TILE_SIZE,
+      y: initialShellY,
+      w: shieldStats.w,
+      h: shieldStats.h,
+      vx: SHELL_SLIDE_SPEED,
+      vy: 0,
+      facing: 1,
+      hp: shieldStats.hp,
+      alive: true,
+      scoreValue: shieldStats.scoreValue,
+    };
+
+    let state: WorldState = {
+      ...base,
+      level: pitLevel,
+      cameraX: 0,
+      boss: null,
+      powerUps: [],
+      enemies: [patroller, slidingShell],
+      awakeEnemyIds: [patroller.id, slidingShell.id],
+    };
+
+    for (let tick = 0; tick < 12; tick++) {
+      state = stepWorld(state, IDLE_INPUT, FIXED_DT);
+    }
+
+    const updatedPatroller = state.enemies.find((e) => e.id === patroller.id);
+    expect(updatedPatroller).toBeDefined();
+    expect(updatedPatroller!.vx).toBeGreaterThan(0);
+    expect(updatedPatroller!.x).toBeGreaterThanOrEqual(13 * TILE_SIZE);
+
+    const updatedShell = state.enemies.find((e) => e.id === slidingShell.id);
+    expect(updatedShell).toBeDefined();
+    expect(updatedShell!.y).toBeGreaterThan(initialShellY);
+  });
+
+  it('regression: boss does not step or fire projectiles before player camera reaches boss', () => {
+    let state = startStage(createInitialWorldState(), 'route_shu', 'shu');
+    expect(state.boss).not.toBeNull();
+    expect(state.boss!.x).toBeGreaterThan(1100);
+    expect(state.cameraX).toBe(0);
+
+    const initialBossX = state.boss!.x;
+    for (let tick = 0; tick < 180; tick++) {
+      state = stepWorld(state, IDLE_INPUT, FIXED_DT);
+    }
+
+    expect(state.cameraX).toBe(0);
+    expect(state.projectiles).toHaveLength(0);
+    expect(state.boss!.x).toBe(initialBossX);
+  });
+
+  it('regression: picking up jade_core or beam_core sets descriptive bannerText for the player', () => {
+    const base = startStage(createInitialWorldState(), 'route_wei', 'wei');
+    const cleanBase: WorldState = {
+      ...base,
+      bannerText: null,
+      bannerTimer: 0,
+    };
+
+    const jadeCore: PowerUpEntity = {
+      id: 'reg_jade_core',
+      kind: 'jade_core',
+      x: cleanBase.hero.body.x,
+      y: cleanBase.hero.body.y,
+      w: 12,
+      h: 12,
+      vx: 0,
+      vy: 0,
+      collected: false,
+    };
+    const afterJade = stepWorld(
+      { ...cleanBase, powerUps: [jadeCore] },
+      IDLE_INPUT,
+      FIXED_DT,
+    );
+    expect(afterJade.bannerText).not.toBeNull();
+    expect(afterJade.bannerText!).toMatch(/機甲|裝甲/);
+    expect(afterJade.bannerTimer).toBeGreaterThan(0);
+
+    const beamCore: PowerUpEntity = {
+      id: 'reg_beam_core',
+      kind: 'beam_core',
+      x: cleanBase.hero.body.x,
+      y: cleanBase.hero.body.y,
+      w: 12,
+      h: 12,
+      vx: 0,
+      vy: 0,
+      collected: false,
+    };
+    const afterBeam = stepWorld(
+      { ...cleanBase, powerUps: [beamCore] },
+      IDLE_INPUT,
+      FIXED_DT,
+    );
+    expect(afterBeam.bannerText).not.toBeNull();
+    expect(afterBeam.bannerText!).toContain('光束');
+    expect(afterBeam.bannerTimer).toBeGreaterThan(0);
   });
 });

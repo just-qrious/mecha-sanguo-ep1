@@ -10,6 +10,7 @@ import {
   recordSecretFound,
 } from '../engine/storage';
 import {
+  PHYSICS,
   TILE_SIZE,
   TileType,
   type AABB,
@@ -493,20 +494,50 @@ export function stepWorld(
       awakeSet.add(enemy.id);
       state.awakeEnemyIds.push(enemy.id);
     }
-    if (!awakeSet.has(enemy.id) || enemy.vx === 0) {
+    if (!awakeSet.has(enemy.id)) {
       continue;
     }
-    const nextX = enemy.x + enemy.vx * stepDt;
-    const testBox: AABB = { x: nextX, y: enemy.y, w: enemy.w, h: enemy.h };
-    if (
-      nextX < 0 ||
-      nextX > state.level.pixelWidth - enemy.w ||
-      overlapsSolidTile(testBox, state.level.grid)
-    ) {
-      enemy.vx = -enemy.vx;
-      enemy.facing = enemy.vx >= 0 ? 1 : -1;
-    } else {
-      enemy.x = nextX;
+    if (enemy.vx !== 0) {
+      const nextX = enemy.x + enemy.vx * stepDt;
+      const testBox: AABB = { x: nextX, y: enemy.y, w: enemy.w, h: enemy.h };
+      if (
+        nextX < 0 ||
+        nextX > state.level.pixelWidth - enemy.w ||
+        overlapsSolidTile(testBox, state.level.grid)
+      ) {
+        enemy.vx = -enemy.vx;
+        enemy.facing = enemy.vx >= 0 ? 1 : -1;
+      } else if (enemy.kind !== 'jet_trooper' && enemy.state === 'patrol') {
+        const isSupported = overlapsSolidTile(
+          { x: enemy.x, y: enemy.y + enemy.h, w: enemy.w, h: 1 },
+          state.level.grid,
+        );
+        const leadCol = Math.floor((enemy.vx > 0 ? nextX + enemy.w - 1 : nextX) / TILE_SIZE);
+        const footRow = Math.floor((enemy.y + enemy.h + 1) / TILE_SIZE);
+        if (isSupported && !isSolidTile(state.level.grid.getTile(leadCol, footRow))) {
+          enemy.vx = -enemy.vx;
+          enemy.facing = enemy.vx >= 0 ? 1 : -1;
+        } else {
+          enemy.x = nextX;
+        }
+      } else {
+        enemy.x = nextX;
+      }
+    }
+    if (enemy.kind !== 'jet_trooper') {
+      enemy.vy = Math.min(enemy.vy + PHYSICS.GRAVITY * stepDt, PHYSICS.MAX_FALL_SPEED);
+      const nextY = enemy.y + enemy.vy * stepDt;
+      const vertBox: AABB = { x: enemy.x, y: nextY, w: enemy.w, h: enemy.h };
+      if (enemy.vy >= 0 && overlapsSolidTile(vertBox, state.level.grid)) {
+        const floorRow = Math.floor((nextY + enemy.h - EDGE_EPS) / TILE_SIZE);
+        enemy.y = floorRow * TILE_SIZE - enemy.h;
+        enemy.vy = 0;
+      } else {
+        enemy.y = nextY;
+      }
+      if (enemy.y > state.level.pixelHeight + TILE_SIZE) {
+        enemy.alive = false;
+      }
     }
   }
 
@@ -647,7 +678,7 @@ export function stepWorld(
   }
 
   // 9. Boss AI step & hero vs boss contact
-  if (state.boss !== null && state.boss.alive) {
+  if (state.boss !== null && state.boss.alive && shouldWakeEnemy(state.boss.x, state.cameraX)) {
     const bossStep = stepBoss(
       state.boss,
       { x: state.hero.body.x, y: state.hero.body.y },
@@ -689,6 +720,13 @@ export function stepWorld(
     if (!pu.collected && state.hero.alive && aabbOverlap(state.hero.body, pu)) {
       pu.collected = true;
       state.hero = applyHeroPowerUp(state.hero, pu.kind, state.level.grid);
+      if (pu.kind === 'jade_core') {
+        state.bannerText = '獲得【重裝機甲核】裝甲+1 可碎磚！';
+        state.bannerTimer = 2.2;
+      } else if (pu.kind === 'beam_core') {
+        state.bannerText = '獲得【光束推進翼】按 A 發射光束！';
+        state.bannerTimer = 2.2;
+      }
       events.push('powerup');
     }
   }

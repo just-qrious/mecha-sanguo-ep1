@@ -4,6 +4,7 @@
 
 import { TILE_SIZE, TileType, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from '../engine/types';
 import type { PowerUpEntity, Projectile } from '../game/gameTypes';
+import { shouldWakeEnemy } from '../game/level';
 import {
   BOSS_SPECS,
   type BossState,
@@ -438,27 +439,96 @@ function drawPowerUp(
   const y = Math.round(screenY + bob);
 
   if (pu.kind === 'jade_core') {
-    ctx.fillStyle = '#0c331e';
-    ctx.fillRect(x + 1, y + 1, 10, 10);
+    // 16-bit Mecha Armor Chestplate / Shield Core
+    ctx.fillStyle = '#14101c';
+    ctx.fillRect(x - 1, y + 1, 14, 10);
+    ctx.fillRect(x + 1, y, 10, 12);
+    // Silver/gold pauldrons
+    ctx.fillStyle = '#c8d6e5';
+    ctx.fillRect(x, y + 2, 3, 4);
+    ctx.fillRect(x + 9, y + 2, 3, 4);
+    ctx.fillStyle = '#f5c542';
+    ctx.fillRect(x, y + 2, 3, 1);
+    ctx.fillRect(x + 9, y + 2, 3, 1);
+    // Armored chestplate body
+    ctx.fillStyle = '#3b4a5e';
+    ctx.fillRect(x + 2, y + 1, 8, 9);
+    ctx.fillStyle = '#5c728a';
+    ctx.fillRect(x + 3, y + 2, 6, 7);
+    // Emerald glowing center gem
+    ctx.fillStyle = '#0c5933';
+    ctx.fillRect(x + 4, y + 3, 4, 4);
     ctx.fillStyle = '#2ecc71';
-    ctx.fillRect(x + 2, y + 2, 8, 8);
+    ctx.fillRect(x + 4, y + 3, 4, 3);
     ctx.fillStyle = '#a8ffd0';
-    ctx.fillRect(x + 4, y + 4, 4, 4);
+    ctx.fillRect(x + 5, y + 4, 2, 2);
+    // Gold lower belt rim
+    ctx.fillStyle = '#f5c542';
+    ctx.fillRect(x + 3, y + 9, 6, 1);
+    // Crisp tiny badge
+    ctx.save();
+    ctx.font = 'bold 6px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#14101c';
+    ctx.fillText('甲', x + 7, y);
+    ctx.fillStyle = '#a8ffd0';
+    ctx.fillText('甲', x + 6, y - 1);
+    ctx.restore();
   } else if (pu.kind === 'beam_core') {
-    ctx.fillStyle = '#0e283d';
-    ctx.fillRect(x, y + 1, 12, 10);
+    // 16-bit Winged Beam Thruster Core
+    ctx.fillStyle = '#14101c';
+    ctx.fillRect(x - 2, y + 1, 16, 7);
+    ctx.fillRect(x + 2, y, 8, 12);
+    // Swept cyan/gold energy wings
     ctx.fillStyle = '#3ce3ff';
-    ctx.fillRect(x + 1, y + 2, 10, 8);
+    ctx.fillRect(x - 1, y + 2, 4, 3);
+    ctx.fillRect(x + 9, y + 2, 4, 3);
+    ctx.fillRect(x, y + 5, 3, 2);
+    ctx.fillRect(x + 9, y + 5, 3, 2);
     ctx.fillStyle = '#ffe169';
-    ctx.fillRect(x + 4, y + 3, 4, 6);
-  } else {
-    const pulse = Math.floor(frameTick / 6) % 2;
-    ctx.fillStyle = '#b37400';
-    ctx.fillRect(x + 2, y + 2, 8, 8);
-    ctx.fillStyle = pulse === 0 ? '#ffd23f' : '#fff08a';
-    ctx.fillRect(x + 3, y + 3, 6, 6);
+    ctx.fillRect(x - 1, y + 2, 3, 1);
+    ctx.fillRect(x + 10, y + 2, 3, 1);
+    // Bright yellow thruster core
+    ctx.fillStyle = '#1d3a54';
+    ctx.fillRect(x + 3, y + 1, 6, 10);
+    ctx.fillStyle = '#ffe169';
+    ctx.fillRect(x + 4, y + 2, 4, 6);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 4, y + 4, 2, 2);
+    ctx.fillRect(x + 5, y + 3, 2, 3);
+    // Exhaust flare
+    const flare = Math.floor(frameTick / 4) % 2;
+    ctx.fillStyle = flare === 0 ? '#3ce3ff' : '#fff08a';
+    ctx.fillRect(x + 4, y + 8, 4, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 5, y + 8, 2, 1);
+    // Crisp tiny badge
+    ctx.save();
+    ctx.font = 'bold 6px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#14101c';
+    ctx.fillText('光', x + 7, y);
+    ctx.fillStyle = '#70e1ff';
+    ctx.fillText('光', x + 6, y - 1);
+    ctx.restore();
+  } else {
+    // 16-bit spinning Golden Coin with #14101c outline & shine highlight
+    const spin = Math.floor(frameTick / 6) % 4;
+    const coinW = spin === 2 ? 4 : spin === 1 || spin === 3 ? 6 : 8;
+    const offsetX = Math.floor((8 - coinW) / 2);
+    ctx.fillStyle = '#14101c';
+    ctx.fillRect(x + 1 + offsetX, y + 1, coinW + 2, 10);
+    ctx.fillStyle = '#b37400';
+    ctx.fillRect(x + 2 + offsetX, y + 2, coinW, 8);
+    ctx.fillStyle = spin === 0 ? '#ffd23f' : '#ffe45e';
+    ctx.fillRect(x + 2 + offsetX, y + 2, Math.max(2, coinW - 1), 7);
+    if (coinW >= 6) {
+      ctx.fillStyle = '#b37400';
+      ctx.fillRect(x + 4 + offsetX, y + 4, Math.max(2, coinW - 4), 4);
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 3 + offsetX, y + 3, 2, 2);
   }
 }
 
@@ -925,7 +995,7 @@ export function renderWorld(
 
   // HUD & Boss HP bar
   drawHud(ctx, state);
-  if (state.boss !== null && state.boss.alive) {
+  if (state.boss !== null && state.boss.alive && shouldWakeEnemy(state.boss.x, state.cameraX)) {
     drawBossHpBar(ctx, state.boss);
   }
 

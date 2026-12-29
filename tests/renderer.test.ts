@@ -481,6 +481,24 @@ describe('M4 Renderer & Themes (src/render/renderer.ts)', () => {
     expect(bossLabelCall!.y).toBeLessThanOrEqual(50);
   });
 
+  it('regression: Boss HP bar stays hidden until boss enters camera wake range', () => {
+    const shuPlaying = startStage(createInitialWorldState(), 'route_shu', 'shu');
+    expect(shuPlaying.boss).not.toBeNull();
+    expect(shuPlaying.cameraX).toBe(0);
+
+    const farSpy = createMockCanvasContext();
+    renderWorld(farSpy.ctx, shuPlaying, 20);
+    expect(farSpy.fillTextCalls.some((call) => call.text.includes('BOSS'))).toBe(false);
+
+    const nearBoss: WorldState = {
+      ...shuPlaying,
+      cameraX: Math.max(0, shuPlaying.boss!.x - 200),
+    };
+    const nearSpy = createMockCanvasContext();
+    renderWorld(nearSpy.ctx, nearBoss, 20);
+    expect(nearSpy.fillTextCalls.some((call) => call.text.includes('BOSS'))).toBe(true);
+  });
+
   it('renderWorld renders Diao Chan NPC on Stage 4 when on-screen across animation ticks', () => {
     const stage4 = makeStage4PlayingWorld();
     expect(stage4.diaoChan).not.toBeNull();
