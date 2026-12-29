@@ -31,6 +31,7 @@ export function resolveTouchesToInput(
 ): TouchInputState {
   let left = false;
   let right = false;
+  let down = false;
   let jump = false;
   let action = false;
 
@@ -38,10 +39,14 @@ export function resolveTouchesToInput(
     const point = touches[i];
     if (pointInRect(point, zones.left)) left = true;
     if (pointInRect(point, zones.right)) right = true;
+    if (zones.down && pointInRect(point, zones.down)) down = true;
     if (pointInRect(point, zones.jump)) jump = true;
     if (pointInRect(point, zones.action)) action = true;
   }
 
+  if (zones.down !== undefined) {
+    return { left, right, down, jump, action };
+  }
   return { left, right, jump, action };
 }
 
@@ -56,7 +61,7 @@ export function mergeInputs(
   const jumpHeld = keyboard.jump || touch.jump;
   const actionHeld = keyboard.action || touch.action;
 
-  return {
+  const base: InputState = {
     left,
     right,
     jumpHeld,
@@ -64,4 +69,12 @@ export function mergeInputs(
     actionHeld,
     actionPressed: actionHeld && !prevMerged.action,
   };
+
+  if (keyboard.down !== undefined || touch.down !== undefined) {
+    return {
+      ...base,
+      down: Boolean(keyboard.down || touch.down),
+    };
+  }
+  return base;
 }

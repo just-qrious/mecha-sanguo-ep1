@@ -118,6 +118,7 @@ export interface TouchPoint {
 export interface TouchZoneRects {
   readonly left: Rect;
   readonly right: Rect;
+  readonly down?: Rect;
   readonly jump: Rect;
   readonly action: Rect;
 }
@@ -125,6 +126,7 @@ export interface TouchZoneRects {
 export interface RawButtonState {
   readonly left: boolean;
   readonly right: boolean;
+  readonly down?: boolean;
   readonly jump: boolean;
   readonly action: boolean;
 }
@@ -134,6 +136,7 @@ export type TouchInputState = RawButtonState;
 export interface InputState {
   readonly left: boolean;
   readonly right: boolean;
+  readonly down?: boolean;
   readonly jumpHeld: boolean;
   readonly jumpPressed: boolean;
   readonly actionHeld: boolean;

@@ -19,6 +19,7 @@ import type {
   LeaderId,
 } from '../game/gameTypes';
 import type { BossId, BossState, DiaoChanNpcState } from '../game/worldTypes';
+import { getLoadedSprite, getSpriteKeyForHero } from './spriteAtlas';
 
 export type CharacterVisualId = LeaderId | CompanionId | BossId | 'diaochan';
 
@@ -218,6 +219,32 @@ function drawChibiEyes(
   }
 }
 
+/**
+ * Draw a preloaded transparent HD artbook PNG sprite anchored at `(centerX, feetY)`,
+ * preserving aspect ratio and cleanly flipping horizontally when facing differs from base art.
+ */
+function drawAtlasSprite(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  centerX: number,
+  feetY: number,
+  targetH: number,
+  facing: 1 | -1,
+  bobY: number,
+  lungeX: number,
+  flipBaseLeft = false,
+): void {
+  const aspect = img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
+  const drawW = targetH * aspect;
+  const scaleX = flipBaseLeft ? -facing : facing;
+
+  ctx.save();
+  ctx.translate(centerX + lungeX, feetY + bobY);
+  ctx.scale(scaleX, 1);
+  ctx.drawImage(img, -drawW / 2, -targetH, drawW, targetH);
+  ctx.restore();
+}
+
 function drawAuraRing(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -265,6 +292,85 @@ export function drawHeroSprite(
   const bob = moving ? animPhase : 0;
   const isLv2 = hero.tier >= 2;
   const isLv3 = hero.tier >= 3;
+
+  const atlasImg = getLoadedSprite(getSpriteKeyForHero(hero.leaderId, hero.tier));
+  if (atlasImg !== null) {
+    const targetH = hero.tier === 1 ? 30 : hero.tier === 2 ? 36 : 38;
+    const bobY = moving ? -animPhase * 1.5 : 0;
+    const lungeX = hero.attackTimer > 0 ? hero.body.facing * 4 : 0;
+
+    ctx.save();
+    if (hero.invulnTimer > 0 && Math.floor(frameTick / 3) % 2 === 0) {
+      ctx.globalAlpha = 0.52;
+    }
+
+    // Subtle ground shadow directly under boots
+    ctx.save();
+    ctx.globalAlpha *= 0.3;
+    px(ctx, cx - 8, bottomY - 1, 16, 2, INK);
+    ctx.restore();
+
+    // Glowing cyan/gold energy wing aura behind Lv.3 form
+    if (isLv3) {
+      const wingPulse = Math.floor(frameTick / 4) % 2;
+      drawAuraRing(ctx, cx, bottomY - targetH * 0.52, 18 + wingPulse * 2, targetH * 0.45, '#3ce3ff', 0.46);
+      drawAuraRing(ctx, cx, bottomY - targetH * 0.52, 14 + wingPulse, targetH * 0.36, '#ffd23f', 0.42);
+    }
+
+    drawAtlasSprite(ctx, atlasImg, cx, bottomY, targetH, hero.body.facing, bobY, lungeX, false);
+
+    // Attack arc overlays drawn in front of the sprite
+    if (hero.attackTimer > 0) {
+      ctx.save();
+      ctx.translate(cx + lungeX, bottomY + bobY);
+      ctx.scale(hero.body.facing, 1);
+      if (hero.leaderId === 'liubei') {
+        const whipY = -targetH * 0.58;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(4, whipY);
+        ctx.quadraticCurveTo(16, whipY - 8, 25, whipY + 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffd23f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(4, whipY);
+        ctx.quadraticCurveTo(16, whipY - 8, 25, whipY + 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#fff9c4';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(5, whipY);
+        ctx.quadraticCurveTo(15, whipY - 5, 23, whipY + 2);
+        ctx.stroke();
+      } else {
+        const slashColor = hero.leaderId === 'caocao' ? '#c87aff' : '#ff7b29';
+        const bladeY = -targetH * 0.44;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(5, bladeY, 13, -Math.PI * 0.48, Math.PI * 0.36);
+        ctx.stroke();
+        ctx.strokeStyle = isLv3 ? '#3ce3ff' : slashColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(5, bladeY, 13, -Math.PI * 0.48, Math.PI * 0.36);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    if (hero.imperialShield) {
+      drawAuraRing(ctx, cx, bottomY - h / 2, w / 2 + 5, h / 2 + 4, '#ffe169', 0.48);
+    }
+    if (hero.sevenStarBoost && Math.floor(frameTick / 8) % 2 === 0) {
+      px(ctx, cx + w / 2 + 2, bottomY - h, 2, 2, '#3ce3ff');
+    }
+    return;
+  }
 
   ctx.save();
   if (hero.invulnTimer > 0 && Math.floor(frameTick / 3) % 2 === 0) {
@@ -616,6 +722,16 @@ export function drawCompanionSprite(
   const bob = animPhase === 0 ? 0 : -1;
   const stride = animPhase === 0 ? 1 : -1;
 
+  const atlasImg = getLoadedSprite(unit.id);
+  if (atlasImg !== null) {
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    px(ctx, cx - 6, bottomY - 1, 12, 2, INK);
+    ctx.restore();
+    drawAtlasSprite(ctx, atlasImg, cx, bottomY, 26, unit.facing, bob, 0, false);
+    return;
+  }
+
   ctx.save();
   ctx.translate(cx, bottomY);
   ctx.scale(unit.facing, 1);
@@ -777,6 +893,20 @@ export function drawEnemySprite(
   const bottomY = Math.round(screenY + enemy.h);
   const step = Math.floor(frameTick / 7) % 2;
 
+  if (enemy.kind === 'yellow_turban') {
+    const atlasImg = getLoadedSprite('yellow_turban');
+    if (atlasImg !== null) {
+      drawAtlasSprite(ctx, atlasImg, cx, bottomY, 22, enemy.facing, -step * 0.5, 0, true);
+      return;
+    }
+  } else if (enemy.kind === 'xiliang_shield' && enemy.state === 'patrol') {
+    const atlasImg = getLoadedSprite('xiliang_shield');
+    if (atlasImg !== null) {
+      drawAtlasSprite(ctx, atlasImg, cx, bottomY, 24, enemy.facing, -step * 0.5, 0, false);
+      return;
+    }
+  }
+
   ctx.save();
   ctx.translate(cx, bottomY);
   ctx.scale(enemy.facing, 1);
@@ -872,6 +1002,35 @@ export function drawBossSprite(
   const bottomY = Math.round(screenY + boss.h);
   const isHitFlash = boss.invulnTimer > 0 && Math.floor(frameTick / 2) % 2 === 0;
   const sway = Math.round(Math.sin(frameTick * 0.14) * 2);
+
+  const atlasImg = getLoadedSprite(boss.id);
+  if (atlasImg !== null) {
+    const targetH = boss.id === 'huaxiong' ? 42 : boss.id === 'lubu' ? 44 : 52;
+    const isPhase2 = boss.id === 'dongzhuo' && boss.phase === 2;
+    const pulse = isPhase2 ? Math.floor(frameTick / 4) % 2 : 0;
+
+    ctx.save();
+    if (isHitFlash) {
+      ctx.globalAlpha = 0.65;
+    }
+    if (isPhase2) {
+      drawAuraRing(ctx, cx, bottomY - targetH * 0.48, 22 + pulse * 3, 24 + pulse * 2, pal.accent, 0.58);
+    }
+    drawAtlasSprite(ctx, atlasImg, cx, bottomY, targetH, boss.facing, Math.sin(frameTick * 0.12) * 0.8, 0, false);
+    ctx.restore();
+
+    if (boss.stunTimer > 0) {
+      for (let i = 0; i < 3; i++) {
+        const angle = frameTick * 0.16 + (i * Math.PI * 2) / 3;
+        const sx = cx + Math.cos(angle) * 14;
+        const sy = bottomY - targetH - 4 + Math.sin(angle) * 3;
+        px(ctx, sx - 2, sy - 2, 5, 5, INK);
+        px(ctx, sx - 1, sy - 1, 3, 3, '#ffe45e');
+        px(ctx, sx, sy, 1, 1, '#ffffff');
+      }
+    }
+    return;
+  }
 
   ctx.save();
   ctx.translate(cx, bottomY);
@@ -1020,6 +1179,17 @@ export function drawDiaoChanSprite(
     drawAuraRing(ctx, cx, bottomY - 10, 10, 9, pal.primary, 0.78);
   } else if (npc.triggered) {
     drawAuraRing(ctx, cx, bottomY - 10, 11, 10, pal.accent, 0.42);
+  }
+
+  const atlasImg = getLoadedSprite('diaochan');
+  if (atlasImg !== null) {
+    const floatBob = Math.sin(frameTick * 0.1) * 1.5;
+    drawAtlasSprite(ctx, atlasImg, cx, bottomY, 30, 1, floatBob, 0, false);
+    if (npc.trueChainActivated) {
+      px(ctx, cx - 12, bottomY - 22 - (sway > 0 ? 1 : 0), 2, 2, pal.accent);
+      px(ctx, cx + 11, bottomY - 20 + (sway > 0 ? 1 : 0), 2, 2, '#ffffff');
+    }
+    return;
   }
 
   ctx.save();

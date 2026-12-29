@@ -431,8 +431,14 @@ body {
 
 .deck-dpad .dpad-cross {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.dpad-down {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
 }
 
 .deck-ab {
@@ -571,6 +577,10 @@ body {
   .action-btn {
     width: 60px;
     height: 60px;
+  }
+  .dpad-down {
+    width: 50px;
+    height: 50px;
   }
   .control-deck {
     padding: 12px 10px;

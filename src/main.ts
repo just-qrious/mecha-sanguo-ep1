@@ -18,12 +18,14 @@ import {
 import { createInitialWorldState, startStage, stepWorld, togglePause } from './game/world';
 import type { GameScreen, StageId, WorldEvent, WorldState } from './game/worldTypes';
 import { configureHdCanvas, renderWorld } from './render/renderer';
+import { preloadSpriteAtlas } from './render/spriteAtlas';
 
 const MAX_ACCUM_DT = FIXED_DT * 6;
 
 const EMPTY_RAW: RawButtonState = {
   left: false,
   right: false,
+  down: false,
   jump: false,
   action: false,
 };
@@ -58,15 +60,18 @@ function main(): void {
     throw new Error('Could not acquire 2D rendering context');
   }
   configureHdCanvas(canvas, ctx);
+  preloadSpriteAtlas(import.meta.env.BASE_URL);
 
   const overlay = getRequiredElement<HTMLElement>('ui-overlay');
   const btnPause = getRequiredElement<HTMLButtonElement>('btn-pause');
   const btnMute = getRequiredElement<HTMLButtonElement>('btn-mute');
   const btnLeft = getRequiredElement<HTMLButtonElement>('btn-left');
+  const btnDown = getRequiredElement<HTMLButtonElement>('btn-down');
   const btnRight = getRequiredElement<HTMLButtonElement>('btn-right');
   const btnB = getRequiredElement<HTMLButtonElement>('btn-b');
   const btnA = getRequiredElement<HTMLButtonElement>('btn-a');
   const mirrorLeft = document.querySelector<HTMLButtonElement>('.mirror-left');
+  const mirrorDown = document.querySelector<HTMLButtonElement>('.mirror-down');
   const mirrorRight = document.querySelector<HTMLButtonElement>('.mirror-right');
   const mirrorB = document.querySelector<HTMLButtonElement>('.mirror-b');
   const mirrorA = document.querySelector<HTMLButtonElement>('.mirror-a');
@@ -100,6 +105,9 @@ function main(): void {
     const leftRect = mirrorLeft
       ? mergeRects(elementToRect(btnLeft), elementToRect(mirrorLeft))
       : elementToRect(btnLeft);
+    const downRect = mirrorDown
+      ? mergeRects(elementToRect(btnDown), elementToRect(mirrorDown))
+      : elementToRect(btnDown);
     const rightRect = mirrorRight
       ? mergeRects(elementToRect(btnRight), elementToRect(mirrorRight))
       : elementToRect(btnRight);
@@ -112,6 +120,7 @@ function main(): void {
 
     return {
       left: leftRect,
+      down: downRect,
       right: rightRect,
       jump: jumpRect,
       action: actionRect,
@@ -121,6 +130,7 @@ function main(): void {
   const readKeyboardRaw = (): RawButtonState => ({
     left: pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA'),
     right: pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD'),
+    down: pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS'),
     jump:
       pressedKeys.has('Space') ||
       pressedKeys.has('KeyZ') ||
@@ -336,10 +346,12 @@ function main(): void {
   };
 
   bindPointerControl(btnLeft, 'left');
+  bindPointerControl(btnDown, 'down');
   bindPointerControl(btnRight, 'right');
   bindPointerControl(btnB, 'jump');
   bindPointerControl(btnA, 'action');
   bindPointerControl(mirrorLeft, 'left');
+  bindPointerControl(mirrorDown, 'down');
   bindPointerControl(mirrorRight, 'right');
   bindPointerControl(mirrorB, 'jump');
   bindPointerControl(mirrorA, 'action');
@@ -465,6 +477,7 @@ function main(): void {
       const touchRaw: RawButtonState = {
         left: zoneTouchRaw.left || pointerButtonState.left,
         right: zoneTouchRaw.right || pointerButtonState.right,
+        down: Boolean(zoneTouchRaw.down || pointerButtonState.down),
         jump: zoneTouchRaw.jump || pointerButtonState.jump,
         action: zoneTouchRaw.action || pointerButtonState.action,
       };
@@ -472,6 +485,7 @@ function main(): void {
       prevMergedRaw = {
         left: mergedInput.left,
         right: mergedInput.right,
+        down: Boolean(mergedInput.down),
         jump: mergedInput.jumpHeld,
         action: mergedInput.actionHeld,
       };
@@ -479,6 +493,8 @@ function main(): void {
       // Update tactile button visual feedback
       setPressedClass(btnLeft, touchRaw.left || keyboardRaw.left);
       setPressedClass(mirrorLeft, touchRaw.left || keyboardRaw.left);
+      setPressedClass(btnDown, Boolean(touchRaw.down || keyboardRaw.down));
+      setPressedClass(mirrorDown, Boolean(touchRaw.down || keyboardRaw.down));
       setPressedClass(btnRight, touchRaw.right || keyboardRaw.right);
       setPressedClass(mirrorRight, touchRaw.right || keyboardRaw.right);
       setPressedClass(btnB, touchRaw.jump || keyboardRaw.jump);

@@ -340,6 +340,17 @@ export const WORLD_EVENTS = Object.freeze([
 ] as const);
 export type WorldEvent = (typeof WORLD_EVENTS)[number];
 
+export interface BonusSavedSurface {
+  level: ParsedLevel;
+  enemies: EnemyEntity[];
+  awakeEnemyIds: string[];
+  boss: BossState | null;
+  powerUps: PowerUpEntity[];
+  platforms: MovingPlatformState[];
+  returnX: number;
+  returnY: number;
+}
+
 export interface WorldState {
   screen: GameScreen;
   stageId: StageId;
@@ -366,4 +377,8 @@ export interface WorldState {
   nextEntitySeq: number;
   /** Currently active melee hitbox for the current tick (or null). */
   activeMeleeHitbox: MeleeAttackHitbox | null;
+  /** True while the hero is inside an underground well bonus room (M9). */
+  inBonusRoom?: boolean;
+  /** Snapshot of the surface stage saved before entering an underground bonus room (M9). */
+  bonusSavedSurface?: BonusSavedSurface | null;
 }

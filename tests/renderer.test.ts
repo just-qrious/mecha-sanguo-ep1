@@ -13,6 +13,11 @@ import {
   HD_RENDER_SCALE,
   renderWorld,
 } from '../src/render/renderer';
+import {
+  getSpriteKeyForHero,
+  setSpriteAtlasOverride,
+  SPRITE_MANIFEST,
+} from '../src/render/spriteAtlas';
 import { createBoss } from '../src/game/boss';
 import { createCompanionSquad } from '../src/game/companions';
 import { createHero } from '../src/game/entities';
@@ -69,6 +74,7 @@ interface MockCanvasSpy {
   fillTextCalls: FillTextRecord[];
   strokeCalls: number;
   fillCalls: number;
+  drawImage: ReturnType<typeof vi.fn>;
   totalDrawOps: () => number;
 }
 
@@ -78,6 +84,7 @@ function createMockCanvasContext(): MockCanvasSpy {
   let strokeRectCalls = 0;
   let strokeCalls = 0;
   let fillCalls = 0;
+  const drawImage = vi.fn();
 
   const mock = {
     canvas: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
@@ -147,6 +154,7 @@ function createMockCanvasContext(): MockCanvasSpy {
     measureText: vi.fn((text: string) => ({ width: text.length * 6 })),
     createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
     createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    drawImage,
   };
 
   return {
@@ -162,7 +170,9 @@ function createMockCanvasContext(): MockCanvasSpy {
     get fillCalls() {
       return fillCalls;
     },
-    totalDrawOps: () => fillRectCalls.length + strokeRectCalls + fillCalls + strokeCalls,
+    drawImage,
+    totalDrawOps: () =>
+      fillRectCalls.length + strokeRectCalls + fillCalls + strokeCalls + drawImage.mock.calls.length,
   };
 }
 
@@ -695,5 +705,54 @@ describe('M4 Renderer & Themes (src/render/renderer.ts)', () => {
     expect(canvas.height).toBe(480);
     expect(setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
     expect(ctx.imageSmoothingEnabled).toBe(false);
+  });
+
+  it('exports SPRITE_MANIFEST with all 18 HD artbook PNGs and draws loaded PNG via drawImage when atlas image is ready', () => {
+    const expectedKeys = [
+      'liubei_base',
+      'liubei_mecha',
+      'caocao_base',
+      'caocao_mecha',
+      'sunjian_base',
+      'sunjian_mecha',
+      'xiahoudun',
+      'xiahouyuan',
+      'guanyu',
+      'zhangfei',
+      'chengpu',
+      'huanggai',
+      'huaxiong',
+      'lubu',
+      'diaochan',
+      'dongzhuo',
+      'yellow_turban',
+      'xiliang_shield',
+    ] as const;
+
+    expect(Object.keys(SPRITE_MANIFEST)).toHaveLength(18);
+    for (const key of expectedKeys) {
+      expect(SPRITE_MANIFEST).toHaveProperty(key);
+      expect(SPRITE_MANIFEST[key]).toMatch(/\.png$/i);
+    }
+
+    const liuBeiLv1 = createHero('shu', 100, 160);
+    expect(getSpriteKeyForHero(liuBeiLv1.leaderId, liuBeiLv1.tier)).toBe('liubei_base');
+    expect(getSpriteKeyForHero(liuBeiLv1.leaderId, 2)).toBe('liubei_mecha');
+    expect(getSpriteKeyForHero(liuBeiLv1.leaderId, 3)).toBe('liubei_mecha');
+
+    const fakeImg = {
+      complete: true,
+      naturalWidth: 128,
+      naturalHeight: 128,
+    } as unknown as HTMLImageElement;
+
+    const spy = createMockCanvasContext();
+    setSpriteAtlasOverride({ liubei_base: fakeImg });
+    try {
+      drawHeroSprite(spy.ctx, liuBeiLv1, 100, 160, 0);
+      expect(spy.drawImage).toHaveBeenCalled();
+    } finally {
+      setSpriteAtlasOverride(null);
+    }
   });
 });

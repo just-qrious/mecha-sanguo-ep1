@@ -944,4 +944,86 @@ describe('World State Machine', () => {
     expect(afterSecret.bannerText!).toContain('玉璽');
     expect(afterSecret.bannerTimer).toBeGreaterThan(0);
   });
+
+  it('pressing down on route_wu DryWellPortal enters underground well bonus room with coins & Imperial Seal, and exiting returns hero to surface beside well', () => {
+    const started = startStage(createInitialWorldState(), 'route_wu', 'wu');
+    const well = findTileCoords(started.level, TileType.DryWellPortal);
+    expect(well).not.toBeNull();
+
+    // Position hero on the DryWellPortal tile and press down
+    const onWell: WorldState = {
+      ...started,
+      bannerText: null,
+      bannerTimer: 0,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: well!.col * TILE_SIZE + 2,
+          y: well!.row * TILE_SIZE,
+          vx: 0,
+          vy: 0,
+          grounded: true,
+        },
+      },
+    };
+
+    const inBonus = stepWorld(onWell, { ...IDLE_INPUT, down: true }, FIXED_DT);
+    expect(inBonus.inBonusRoom).toBe(true);
+    expect(inBonus.powerUps.length).toBeGreaterThanOrEqual(8);
+    expect(inBonus.secretItem).not.toBeNull();
+    expect(inBonus.secretItem?.id).toBe('imperialSeal');
+    expect(inBonus.bannerText).not.toBeNull();
+    expect(inBonus.bannerText!).toContain('井底');
+
+    // Collect the Imperial Seal inside the underground bonus room
+    const ontoBonusSeal: WorldState = {
+      ...inBonus,
+      hero: {
+        ...inBonus.hero,
+        body: {
+          ...inBonus.hero.body,
+          x: inBonus.secretItem!.x,
+          y: inBonus.secretItem!.y,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+    const afterSeal = stepWorld(ontoBonusSeal, IDLE_INPUT, FIXED_DT);
+    expect(afterSeal.saveData.secrets.imperialSeal).toBe(true);
+
+    // Find the right-side exit DryWellPortal inside the bonus room
+    let exitPortal: { col: number; row: number } | null = null;
+    for (let r = 0; r < afterSeal.level.rows; r++) {
+      for (let c = 0; c < afterSeal.level.cols; c++) {
+        if (afterSeal.level.grid.getTile(c, r) === TileType.DryWellPortal) {
+          if (!exitPortal || c > exitPortal.col) {
+            exitPortal = { col: c, row: r };
+          }
+        }
+      }
+    }
+    expect(exitPortal).not.toBeNull();
+
+    // Overlap hero with the right-side exit DryWellPortal to return to surface beside well
+    const atExitPortal: WorldState = {
+      ...afterSeal,
+      hero: {
+        ...afterSeal.hero,
+        body: {
+          ...afterSeal.hero.body,
+          x: exitPortal!.col * TILE_SIZE + 2,
+          y: exitPortal!.row * TILE_SIZE,
+          vx: 0,
+          vy: 0,
+        },
+      },
+    };
+
+    const exited = stepWorld(atExitPortal, IDLE_INPUT, FIXED_DT);
+    expect(exited.inBonusRoom).toBe(false);
+    expect(exited.hero.body.x).toBeGreaterThan(well!.col * TILE_SIZE);
+    expect(exited.saveData.secrets.imperialSeal).toBe(true);
+  });
 });

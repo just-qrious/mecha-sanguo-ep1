@@ -63,6 +63,7 @@ import {
   SECRET_COLLECTIBLE_SCORE,
   STAGE_TIME_LIMIT,
   STAGE_TO_ROUTE,
+  type BonusSavedSurface,
   type BossState,
   type DiaoChanNpcState,
   type GameScreen,
@@ -130,6 +131,19 @@ function cloneLevel(level: Readonly<ParsedLevel>): ParsedLevel {
   };
 }
 
+function cloneBonusSavedSurface(saved: Readonly<BonusSavedSurface>): BonusSavedSurface {
+  return {
+    level: cloneLevel(saved.level),
+    enemies: saved.enemies.map((e) => ({ ...e })),
+    awakeEnemyIds: saved.awakeEnemyIds.slice(),
+    boss: saved.boss ? { ...saved.boss } : null,
+    powerUps: saved.powerUps.map((p) => ({ ...p })),
+    platforms: saved.platforms.map((p) => ({ ...p })),
+    returnX: saved.returnX,
+    returnY: saved.returnY,
+  };
+}
+
 function cloneWorld(world: Readonly<WorldState>): WorldState {
   return {
     ...world,
@@ -147,6 +161,10 @@ function cloneWorld(world: Readonly<WorldState>): WorldState {
     platforms: world.platforms.map((p) => ({ ...p })),
     events: world.events.slice(),
     activeMeleeHitbox: world.activeMeleeHitbox ? { ...world.activeMeleeHitbox } : null,
+    inBonusRoom: world.inBonusRoom ?? false,
+    bonusSavedSurface: world.bonusSavedSurface
+      ? cloneBonusSavedSurface(world.bonusSavedSurface)
+      : null,
   };
 }
 
@@ -176,7 +194,11 @@ function setLevelTile(level: ParsedLevel, col: number, row: number, tile: TileTy
   level.tiles[row * level.cols + col] = tile;
 }
 
-function overlapsTileType(box: AABB, grid: TileGridReader, target: TileType): boolean {
+function findOverlappedTile(
+  box: AABB,
+  grid: TileGridReader,
+  target: TileType,
+): { col: number; row: number } | null {
   const minCol = Math.floor((box.x + EDGE_EPS) / TILE_SIZE);
   const maxCol = Math.floor((box.x + box.w - EDGE_EPS) / TILE_SIZE);
   const minRow = Math.floor((box.y + EDGE_EPS) / TILE_SIZE);
@@ -184,11 +206,100 @@ function overlapsTileType(box: AABB, grid: TileGridReader, target: TileType): bo
   for (let row = minRow; row <= maxRow; row++) {
     for (let col = minCol; col <= maxCol; col++) {
       if (grid.getTile(col, row) === target) {
-        return true;
+        return { col, row };
       }
     }
   }
-  return false;
+  return null;
+}
+
+function overlapsTileType(box: AABB, grid: TileGridReader, target: TileType): boolean {
+  return findOverlappedTile(box, grid, target) !== null;
+}
+
+function buildUndergroundWellBonusRoom(alreadyCollectedSeal: boolean): {
+  level: ParsedLevel;
+  powerUps: PowerUpEntity[];
+  secretItem: SecretCollectible;
+} {
+  const cols = 28;
+  const rows = 15;
+  const grid: string[][] = Array.from({ length: rows }, () => Array<string>(cols).fill('.'));
+
+  // Enclosed underground stone chamber (ceiling, floor, left & right walls)
+  for (let c = 0; c < cols; c++) {
+    grid[0][c] = '#';
+    grid[rows - 1][c] = '#';
+  }
+  for (let r = 0; r < rows; r++) {
+    grid[r][0] = '#';
+    grid[r][cols - 1] = '#';
+  }
+
+  // Stepped treasure altar in the center
+  for (let c = 10; c <= 17; c++) grid[13][c] = '#';
+  for (let c = 11; c <= 16; c++) grid[12][c] = '#';
+  for (let c = 12; c <= 15; c++) grid[11][c] = '#';
+
+  // Right-side exit DryWellPortal leading back to the surface
+  grid[13][24] = 'W';
+
+  const secretPos = { x: 13 * TILE_SIZE + 6, y: 10 * TILE_SIZE + 2 };
+
+  // 10 golden energy_orb coins arranged along the chamber & arching over the altar
+  const coinCoords: ReadonlyArray<readonly [number, number]> = [
+    [5, 13],
+    [6, 12],
+    [7, 11],
+    [8, 11],
+    [11, 10],
+    [12, 9],
+    [15, 9],
+    [16, 10],
+    [19, 11],
+    [21, 13],
+  ];
+  const powerUps: PowerUpEntity[] = coinCoords.map(([c, r], idx) => ({
+    id: `bonus-well-orb-${idx + 1}`,
+    kind: 'energy_orb',
+    x: c * TILE_SIZE + 2,
+    y: r * TILE_SIZE + 2,
+    w: 12,
+    h: 12,
+    vx: 0,
+    vy: 0,
+    collected: false,
+  }));
+
+  const level = parseLevel({
+    id: 'route_wu',
+    title: '汜水關・井底秘室',
+    defaultFaction: 'wu',
+    theme: 'night_fortress',
+    rows: grid.map((row) => row.join('')),
+    heroStart: { x: 3 * TILE_SIZE, y: 14 * TILE_SIZE - HERO_HITBOX_LV1.h },
+    arenaLockX: null,
+    secretId: 'imperialSeal',
+    secretPos,
+    secretRequiresReveal: false,
+    enemies: [],
+    platforms: [],
+    powerUps: [],
+    boss: null,
+    diaoChan: null,
+  });
+
+  const secretItem: SecretCollectible = {
+    id: 'imperialSeal',
+    x: secretPos.x,
+    y: secretPos.y,
+    w: SECRET_COLLECTIBLE_HITBOX.w,
+    h: SECRET_COLLECTIBLE_HITBOX.h,
+    collected: alreadyCollectedSeal,
+    revealed: true,
+  };
+
+  return { level, powerUps, secretItem };
 }
 
 function overlapsSolidTile(box: AABB, grid: TileGridReader): boolean {
@@ -312,6 +423,8 @@ function buildStageWorld(
     bannerTimer: 0,
     nextEntitySeq: 1,
     activeMeleeHitbox: null,
+    inBonusRoom: false,
+    bonusSavedSurface: null,
   };
 }
 
@@ -717,7 +830,95 @@ export function stepWorld(
     }
   }
 
-  // 10. Diao Chan NPC, power-ups, and secret collectible
+  // 10. Underground well bonus room entry/exit (route_wu) — checked BEFORE surface secret pickup
+  if (!state.inBonusRoom && state.stageId === 'route_wu' && state.hero.alive && Boolean(input.down)) {
+    const wellHit = findOverlappedTile(state.hero.body, state.level.grid, TileType.DryWellPortal);
+    if (wellHit !== null) {
+      state.bonusSavedSurface = {
+        level: cloneLevel(state.level),
+        enemies: state.enemies.map((e) => ({ ...e })),
+        awakeEnemyIds: state.awakeEnemyIds.slice(),
+        boss: state.boss ? { ...state.boss } : null,
+        powerUps: state.powerUps.map((p) => ({ ...p })),
+        platforms: state.platforms.map((p) => ({ ...p })),
+        returnX: (wellHit.col + 2) * TILE_SIZE,
+        returnY: 14 * TILE_SIZE - state.hero.body.h,
+      };
+      const bonus = buildUndergroundWellBonusRoom(Boolean(state.saveData.secrets.imperialSeal));
+      state.inBonusRoom = true;
+      state.level = bonus.level;
+      state.enemies = [];
+      state.awakeEnemyIds = [];
+      state.boss = null;
+      state.projectiles = [];
+      state.platforms = [];
+      state.powerUps = bonus.powerUps;
+      state.secretItem = bonus.secretItem;
+      state.cameraX = 0;
+      state.bannerText = '井底秘室！發現傳國玉璽與大量靈珠！';
+      state.bannerTimer = 2.6;
+      state.hero.body = {
+        ...state.hero.body,
+        x: 3 * TILE_SIZE,
+        y: 14 * TILE_SIZE - state.hero.body.h,
+        vx: 0,
+        vy: 0,
+        facing: 1,
+        grounded: true,
+        standingPlatformId: null,
+      };
+      state.companions = createCompanionSquad(state.faction, state.hero.body.x, state.hero.body.y);
+      events.push('powerup');
+      return state;
+    }
+  } else if (state.inBonusRoom && state.bonusSavedSurface && state.hero.alive) {
+    const exitHit = findOverlappedTile(state.hero.body, state.level.grid, TileType.DryWellPortal);
+    if (exitHit !== null && exitHit.col >= 20) {
+      const saved = state.bonusSavedSurface;
+      state.level = cloneLevel(saved.level);
+      state.enemies = saved.enemies.map((e) => ({ ...e }));
+      state.awakeEnemyIds = saved.awakeEnemyIds.slice();
+      state.boss = saved.boss ? { ...saved.boss } : null;
+      state.powerUps = saved.powerUps.map((p) => ({ ...p }));
+      state.platforms = saved.platforms.map((p) => ({ ...p }));
+      state.inBonusRoom = false;
+      state.bonusSavedSurface = null;
+      state.projectiles = [];
+      state.activeMeleeHitbox = null;
+      state.hero.body = {
+        ...state.hero.body,
+        x: saved.returnX,
+        y: saved.returnY,
+        vx: 0,
+        vy: 0,
+        grounded: true,
+        standingPlatformId: null,
+      };
+      state.companions = createCompanionSquad(state.faction, state.hero.body.x, state.hero.body.y);
+      state.cameraX = computeCameraX(
+        0,
+        state.hero.body.x,
+        state.level.pixelWidth,
+        state.level.arenaLockX,
+      );
+      if (state.level.secretId !== null && state.level.secretPos !== null) {
+        state.secretItem = {
+          id: state.level.secretId,
+          x: state.level.secretPos.x,
+          y: state.level.secretPos.y,
+          w: SECRET_COLLECTIBLE_HITBOX.w,
+          h: SECRET_COLLECTIBLE_HITBOX.h,
+          collected: Boolean(state.saveData.secrets[state.level.secretId]),
+          revealed: !state.level.secretRequiresReveal,
+        };
+      }
+      state.bannerText = '返回汜水關地面！';
+      state.bannerTimer = 1.6;
+      return state;
+    }
+  }
+
+  // Diao Chan NPC, power-ups, and secret collectible
   if (state.diaoChan !== null) {
     const interaction = applyDiaoChanInteraction(
       state.diaoChan,
@@ -793,6 +994,8 @@ export function stepWorld(
       return state;
     }
     // Respawn hero cleanly with a freshly parsed stage (preserving lives/score/orbs/secrets/saveData)
+    state.inBonusRoom = false;
+    state.bonusSavedSurface = null;
     const freshLevel = parseLevel(CAMPAIGN_STAGES[state.stageId]);
     state.level = freshLevel;
     state.enemies = freshLevel.enemies.map((e) => createEnemyEntity(e.id, e.kind, e.x, e.y));

@@ -194,4 +194,40 @@ describe('mergeInputs', () => {
     expect(f3.actionHeld).toBe(true);
     expect(f3.actionPressed).toBe(false);
   });
+
+  it('resolveTouchesToInput and mergeInputs support optional down button zone without breaking existing zones', () => {
+    const zonesWithDown: TouchZoneRects = {
+      ...ZONES,
+      down: { x: 120, y: 180, w: 60, h: 60 },
+    };
+
+    // Touch inside optional down zone activates down without affecting other buttons
+    const touchedDown = resolveTouchesToInput([{ id: 1, x: 150, y: 210 }], zonesWithDown);
+    expect(touchedDown.down).toBe(true);
+    expect(touchedDown.left).toBe(false);
+    expect(touchedDown.right).toBe(false);
+    expect(touchedDown.jump).toBe(false);
+    expect(touchedDown.action).toBe(false);
+
+    // Empty touches releases down to false
+    const emptyWithDown = resolveTouchesToInput([], zonesWithDown);
+    expect(emptyWithDown.down).toBe(false);
+
+    // mergeInputs OR-merges keyboard.down || touch.down
+    const kbDown: RawButtonState = { ...ALL_FALSE, down: true };
+    const touchDown: RawButtonState = { ...ALL_FALSE, down: true };
+    const noDown: RawButtonState = { ...ALL_FALSE, down: false };
+
+    expect(mergeInputs(kbDown, noDown, ALL_FALSE).down).toBe(true);
+    expect(mergeInputs(noDown, touchDown, ALL_FALSE).down).toBe(true);
+    expect(mergeInputs(noDown, noDown, ALL_FALSE).down).toBe(false);
+
+    // Existing zones without down remain backward-compatible
+    expect(resolveTouchesToInput([{ id: 2, x: 30, y: 210 }], ZONES)).toEqual({
+      left: true,
+      right: false,
+      jump: false,
+      action: false,
+    });
+  });
 });
