@@ -111,12 +111,6 @@ const FACTION_LABELS = Object.freeze({
   wu: '吳',
 } as const);
 
-const SECRET_LABELS = Object.freeze({
-  sevenStarBlade: '七星寶刀',
-  imperialSeal: '傳國玉璽',
-  chainLetter: '連環密書',
-} as const);
-
 function countSecrets(state: Readonly<WorldState>): number {
   const s = state.saveData.secrets;
   return (s.sevenStarBlade ? 1 : 0) + (s.imperialSeal ? 1 : 0) + (s.chainLetter ? 1 : 0);
@@ -1183,7 +1177,7 @@ function drawScreenOverlay(
     }
 
     case 'route_select': {
-      ctx.fillStyle = 'rgba(12, 16, 28, 0.86)';
+      ctx.fillStyle = 'rgba(12, 16, 28, 0.88)';
       ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 
       ctx.textAlign = 'center';
@@ -1192,48 +1186,12 @@ function drawScreenOverlay(
       ctx.fillStyle = '#ffd23f';
       ctx.fillText('戰役路線選擇 ROUTE SELECT', VIEWPORT_WIDTH / 2, 26);
 
-      const cards = [
-        { label: '魏・滎陽', cleared: state.saveData.routesCleared.wei, color: '#5e2b97', locked: false },
-        { label: '吳・汜水', cleared: state.saveData.routesCleared.wu, color: '#d44a20', locked: false },
-        { label: '蜀・虎牢', cleared: state.saveData.routesCleared.shu, color: '#268a4e', locked: false },
-        {
-          label: '洛陽決戰',
-          cleared: state.saveData.stage4Cleared,
-          color: '#a82832',
-          locked: !state.saveData.stage4Unlocked,
-        },
-      ];
-      cards.forEach((card, idx) => {
-        const cw = 84;
-        const ch = 66;
-        const cx = 24 + idx * 98;
-        const cy = 54;
-        ctx.fillStyle = card.locked ? '#232833' : card.color;
-        ctx.fillRect(cx, cy, cw, ch);
-        ctx.strokeStyle = card.cleared ? '#56f0c4' : '#f5c542';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx, cy, cw, ch);
-
-        ctx.font = 'bold 9px monospace';
-        ctx.fillStyle = card.locked ? '#7c8799' : '#ffffff';
-        ctx.fillText(card.label, cx + cw / 2, cy + 26);
-        ctx.font = '8px monospace';
-        ctx.fillStyle = card.cleared ? '#56f0c4' : card.locked ? '#ff8a8a' : '#ffe97d';
-        ctx.fillText(
-          card.cleared ? 'CLEARED ★' : card.locked ? 'LOCKED' : `[${idx + 1}] PLAY`,
-          cx + cw / 2,
-          cy + 48,
-        );
-      });
-
-      ctx.font = '8px monospace';
-      ctx.fillStyle = '#dce7f5';
-      const sec = state.saveData.secrets;
-      ctx.fillText(
-        `${sec.sevenStarBlade ? '★' : '☆'}${SECRET_LABELS.sevenStarBlade}  ${sec.imperialSeal ? '★' : '☆'}${SECRET_LABELS.imperialSeal}  ${sec.chainLetter ? '★' : '☆'}${SECRET_LABELS.chainLetter}`,
-        VIEWPORT_WIDTH / 2,
-        158,
-      );
+      ctx.strokeStyle = 'rgba(245, 197, 66, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(42, 40);
+      ctx.lineTo(VIEWPORT_WIDTH - 42, 40);
+      ctx.stroke();
       break;
     }
 

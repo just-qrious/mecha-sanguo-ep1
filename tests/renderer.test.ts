@@ -755,4 +755,21 @@ describe('M4 Renderer & Themes (src/render/renderer.ts)', () => {
       setSpriteAtlasOverride(null);
     }
   });
+
+  it('regression: route_select renders backdrop and header without duplicating the 4 HTML route cards on canvas', () => {
+    const save = makeUnlockedSave({
+      routesCleared: { wei: true, shu: true, wu: true },
+      stage4Cleared: true,
+    });
+    const routeSelectState: WorldState = {
+      ...createInitialWorldState(save),
+      screen: 'route_select',
+    };
+
+    const spy = createMockCanvasContext();
+    renderWorld(spy.ctx, routeSelectState, 0);
+
+    expect(spy.fillTextCalls.some((call) => call.text.includes('ROUTE SELECT'))).toBe(true);
+    expect(spy.fillTextCalls.some((call) => call.text.includes('CLEARED ★'))).toBe(false);
+  });
 });

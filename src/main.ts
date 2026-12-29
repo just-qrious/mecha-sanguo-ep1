@@ -6,7 +6,7 @@ import './styles.css';
 import { createChiptuneEngine } from './audio/chiptune';
 import { mergeInputs, resolveTouchesToInput } from './engine/input';
 import { clampDt } from './engine/physics';
-import { loadSaveData, persistSaveData } from './engine/storage';
+import { createDefaultSaveData, loadSaveData, persistSaveData } from './engine/storage';
 import {
   FIXED_DT,
   type FactionId,
@@ -262,6 +262,16 @@ function main(): void {
   routeButtons.wu.addEventListener('click', () => launchStage('route_wu', 'wu'));
   routeButtons.shu.addEventListener('click', () => launchStage('route_shu', 'shu'));
   routeButtons.stage4.addEventListener('click', handleStage4Select);
+
+  getRequiredElement('btn-reset-save').addEventListener('click', () => {
+    audio.unlockOnGesture();
+    world = {
+      ...world,
+      saveData: { ...createDefaultSaveData(), muted: world.saveData.muted },
+    };
+    persistSaveData(world.saveData);
+    syncUi();
+  });
 
   getRequiredElement('btn-pick-wei').addEventListener('click', () =>
     launchStage('stage4_luoyang', 'wei'),
