@@ -83,6 +83,10 @@ export const HERO_INVULN_DURATION = 1.5 as const;
 export const HERO_ATTACK_DURATION = 0.16 as const;
 export const HERO_ATTACK_COOLDOWN = 0.28 as const;
 export const HERO_STOMP_BOUNCE_VY = -220 as const;
+export const HERO_MAX_HOVER_FUEL = 1.2 as const;
+export const HERO_HOVER_VY = -55 as const;
+export const HERO_CHARGE_TIME = 0.9 as const;
+export const HERO_CHARGE_DAMAGE = 3 as const;
 
 export const MELEE_ATTACK_KINDS = Object.freeze(['earlobe_whip', 'sword_slash'] as const);
 export type MeleeAttackKind = (typeof MELEE_ATTACK_KINDS)[number];
@@ -113,6 +117,12 @@ export interface HeroState {
   invulnTimer: number;
   attackTimer: number;
   attackCooldown: number;
+  /** Remaining Lv.3 Wing Mecha thruster hover fuel in seconds (0..HERO_MAX_HOVER_FUEL). */
+  hoverFuel: number;
+  /** Whether the hero is actively thrust-hovering this tick. */
+  isHovering: boolean;
+  /** Accumulated attack-button hold duration in seconds (0..HERO_CHARGE_TIME). */
+  chargeTimer: number;
   /** Extra 1-hit shield granted by the Stage 2 Imperial Seal secret. */
   imperialShield: boolean;
   /** Extra damage/speed boost granted by the Stage 1 Seven-Star Blade secret. */
@@ -220,6 +230,7 @@ export type ProjectileOwner = (typeof PROJECTILE_OWNERS)[number];
 
 export const PROJECTILE_KINDS = Object.freeze([
   'beam_wave',
+  'charged_super_wave',
   'arrow_eyeball',
   'beam_arrow',
   'crescent_beam',
@@ -240,6 +251,7 @@ export interface ProjectileSpec {
 
 export const PROJECTILE_SPECS: Readonly<Record<ProjectileKind, ProjectileSpec>> = Object.freeze({
   beam_wave: Object.freeze({ w: 14, h: 8, speed: 260, damage: 1, life: 1.5 } as const),
+  charged_super_wave: Object.freeze({ w: 28, h: 18, speed: 300, damage: 3, life: 1.6 } as const),
   arrow_eyeball: Object.freeze({ w: 12, h: 6, speed: 230, damage: 1, life: 1.4 } as const),
   beam_arrow: Object.freeze({ w: 14, h: 5, speed: 290, damage: 1, life: 1.4 } as const),
   crescent_beam: Object.freeze({ w: 14, h: 12, speed: 220, damage: 1, life: 1.3 } as const),
@@ -258,6 +270,8 @@ export interface Projectile extends AABB {
   damage: number;
   life: number;
   active: boolean;
+  /** When true, projectile pierces through regular enemies without being consumed on hit. */
+  piercing?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,6 +327,11 @@ export interface HeroAttackResult {
   hero: HeroState;
   meleeHitbox: MeleeAttackHitbox | null;
   projectile: Projectile | null;
+}
+
+export interface HeroChargeResult {
+  hero: HeroState;
+  superProjectile: Projectile | null;
 }
 
 export type HeroEnemyCollisionOutcome =

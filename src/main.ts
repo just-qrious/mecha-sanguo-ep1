@@ -79,7 +79,13 @@ function main(): void {
 
   let world: WorldState = createInitialWorldState(loadSaveData());
   const audio = createChiptuneEngine({ muted: world.saveData.muted });
-  let selectedStage4Faction: FactionId = 'wei';
+  const stage4HeroModal = getRequiredElement<HTMLElement>('stage4-hero-modal');
+  let stage4PickerOpen = false;
+
+  const setStage4PickerOpen = (open: boolean): void => {
+    stage4PickerOpen = open;
+    stage4HeroModal.classList.toggle('is-open', open);
+  };
 
   // Input state
   const pressedKeys = new Set<string>();
@@ -176,18 +182,42 @@ function main(): void {
           ? '[4] PLAY'
           : 'LOCKED';
     }
+
+    // Sync secret hint stars in .secret-hints-bar
+    const secretMap = world.saveData.secrets;
+    (['sevenStarBlade', 'imperialSeal', 'chainLetter'] as const).forEach((key) => {
+      const hintEl = document.querySelector<HTMLElement>(`[data-secret-hint="${key}"]`);
+      if (!hintEl) return;
+      const found = Boolean(secretMap[key]);
+      hintEl.classList.toggle('is-found', found);
+      const starEl = hintEl.querySelector<HTMLElement>('.hint-star');
+      if (starEl) {
+        starEl.textContent = found ? '★' : '☆';
+      }
+    });
   };
 
   const goToScreen = (screen: GameScreen): void => {
+    setStage4PickerOpen(false);
     world = { ...world, screen, bannerText: null, bannerTimer: 0 };
     syncUi();
   };
 
   const launchStage = (stageId: StageId, faction: FactionId): void => {
+    setStage4PickerOpen(false);
     audio.unlockOnGesture();
     world = startStage(world, stageId, faction);
     prevMergedRaw = { ...EMPTY_RAW };
     syncUi();
+  };
+
+  const handleStage4Select = (): void => {
+    audio.unlockOnGesture();
+    if (world.saveData.stage4Unlocked) {
+      setStage4PickerOpen(true);
+    } else {
+      launchStage('stage4_luoyang', 'wei');
+    }
   };
 
   const toggleMute = (): void => {
@@ -220,20 +250,20 @@ function main(): void {
   routeButtons.wei.addEventListener('click', () => launchStage('route_wei', 'wei'));
   routeButtons.wu.addEventListener('click', () => launchStage('route_wu', 'wu'));
   routeButtons.shu.addEventListener('click', () => launchStage('route_shu', 'shu'));
-  routeButtons.stage4.addEventListener('click', () =>
-    launchStage('stage4_luoyang', selectedStage4Faction),
-  );
+  routeButtons.stage4.addEventListener('click', handleStage4Select);
 
-  document.querySelectorAll<HTMLButtonElement>('.faction-pill').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      const f = pill.dataset.faction as FactionId | undefined;
-      if (!f) return;
-      selectedStage4Faction = f;
-      document.querySelectorAll<HTMLButtonElement>('.faction-pill').forEach((other) => {
-        other.classList.toggle('is-selected', other === pill);
-      });
-    });
-  });
+  getRequiredElement('btn-pick-wei').addEventListener('click', () =>
+    launchStage('stage4_luoyang', 'wei'),
+  );
+  getRequiredElement('btn-pick-wu').addEventListener('click', () =>
+    launchStage('stage4_luoyang', 'wu'),
+  );
+  getRequiredElement('btn-pick-shu').addEventListener('click', () =>
+    launchStage('stage4_luoyang', 'shu'),
+  );
+  getRequiredElement('btn-pick-cancel').addEventListener('click', () =>
+    setStage4PickerOpen(false),
+  );
 
   getRequiredElement('btn-resume').addEventListener('click', handlePauseToggle);
   getRequiredElement('btn-pause-routes').addEventListener('click', () => goToScreen('route_select'));
@@ -331,6 +361,10 @@ function main(): void {
     }
 
     if (!e.repeat) {
+      if (e.code === 'Escape' && stage4PickerOpen) {
+        setStage4PickerOpen(false);
+        return;
+      }
       if (e.code === 'KeyP' || e.code === 'Escape') {
         handlePauseToggle();
         return;
@@ -371,7 +405,7 @@ function main(): void {
           return;
         }
         if (e.code === 'Digit4') {
-          launchStage('stage4_luoyang', selectedStage4Faction);
+          handleStage4Select();
           return;
         }
       }

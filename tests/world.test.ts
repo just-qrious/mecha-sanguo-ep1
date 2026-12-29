@@ -26,6 +26,8 @@ import {
 import {
   ENEMY_STATS,
   HERO_HITBOX_LV1,
+  HERO_HOVER_VY,
+  HERO_MAX_HOVER_FUEL,
   SHELL_SLIDE_SPEED,
   type EnemyEntity,
   type PowerUpEntity,
@@ -771,5 +773,139 @@ describe('World State Machine', () => {
     expect(afterRespawn.enemies.every((e) => e.alive)).toBe(true);
     expect(afterRespawn.awakeEnemyIds).toEqual([]);
     expect(afterRespawn.boss?.hp).toBe(afterRespawn.boss?.maxHp);
+  });
+
+  it('stepWorld Lv.3 hover integration: airborne Lv.3 holding jumpHeld hovers, lifts/caps vy, drains hoverFuel, and recharges on landing', () => {
+    const flatLevel = parseLevel(makeSimpleStageDef());
+    const base = startStage(createInitialWorldState(), 'route_wei', 'wei');
+    let state: WorldState = {
+      ...base,
+      level: flatLevel,
+      enemies: [],
+      awakeEnemyIds: [],
+      boss: null,
+      powerUps: [],
+      hero: {
+        ...base.hero,
+        tier: 3,
+        hoverFuel: HERO_MAX_HOVER_FUEL,
+        isHovering: false,
+        body: {
+          ...base.hero.body,
+          x: 64,
+          y: 120,
+          vx: 0,
+          vy: 80,
+          grounded: false,
+        },
+      },
+    };
+
+    for (let tick = 0; tick < 5; tick++) {
+      state = stepWorld(state, { ...IDLE_INPUT, jumpHeld: true }, FIXED_DT);
+    }
+
+    expect(state.hero.isHovering).toBe(true);
+    expect(state.hero.body.vy).toBeLessThanOrEqual(HERO_HOVER_VY + 20);
+    expect(state.hero.body.vy).toBeLessThan(0);
+    expect(state.hero.hoverFuel).toBeLessThan(HERO_MAX_HOVER_FUEL);
+
+    // Release jump and let hero land on the ground
+    for (let tick = 0; tick < 120 && !state.hero.body.grounded; tick++) {
+      state = stepWorld(state, IDLE_INPUT, FIXED_DT);
+    }
+
+    expect(state.hero.body.grounded).toBe(true);
+    expect(state.hero.isHovering).toBe(false);
+    expect(state.hero.hoverFuel).toBe(HERO_MAX_HOVER_FUEL);
+  });
+
+  it('stepWorld charge shot & piercing wave: holding actionHeld for 0.9s then releasing spawns charged_super_wave, sets bannerText, and kills 2 lined-up enemies', () => {
+    const flatLevel = parseLevel(makeSimpleStageDef());
+    const floorTopY = (LEVEL_HEIGHT_TILES - 1) * TILE_SIZE;
+    const base = startStage(createInitialWorldState(), 'route_wei', 'wei');
+    const ytStats = ENEMY_STATS.yellow_turban;
+
+    const enemy1: EnemyEntity = {
+      id: 'pierce_e1',
+      kind: 'yellow_turban',
+      state: 'patrol',
+      x: 130,
+      y: floorTopY - ytStats.h,
+      w: ytStats.w,
+      h: ytStats.h,
+      vx: -ytStats.speed,
+      vy: 0,
+      facing: -1,
+      hp: ytStats.hp,
+      alive: true,
+      scoreValue: ytStats.scoreValue,
+    };
+    const enemy2: EnemyEntity = {
+      id: 'pierce_e2',
+      kind: 'yellow_turban',
+      state: 'patrol',
+      x: 170,
+      y: floorTopY - ytStats.h,
+      w: ytStats.w,
+      h: ytStats.h,
+      vx: -ytStats.speed,
+      vy: 0,
+      facing: -1,
+      hp: ytStats.hp,
+      alive: true,
+      scoreValue: ytStats.scoreValue,
+    };
+
+    let state: WorldState = {
+      ...base,
+      level: flatLevel,
+      cameraX: 0,
+      boss: null,
+      powerUps: [],
+      bannerText: null,
+      bannerTimer: 0,
+      enemies: [enemy1, enemy2],
+      awakeEnemyIds: [enemy1.id, enemy2.id],
+      hero: {
+        ...base.hero,
+        chargeTimer: 0,
+        body: {
+          ...base.hero.body,
+          x: 32,
+          y: floorTopY - HERO_HITBOX_LV1.h,
+          vx: 0,
+          vy: 0,
+          facing: 1,
+          grounded: true,
+        },
+      },
+    };
+
+    // Hold actionHeld for >= 0.9s using 0.1s steps (each clamped to MAX_DT = 0.05s => 19 * 0.05 = 0.95s)
+    for (let step = 0; step < 19; step++) {
+      state = stepWorld(state, { ...IDLE_INPUT, actionHeld: true }, 0.1);
+    }
+
+    // Release actionHeld to fire charged_super_wave
+    state = stepWorld(state, IDLE_INPUT, FIXED_DT);
+
+    const superWave = state.projectiles.find((p) => p.kind === 'charged_super_wave');
+    expect(superWave).toBeDefined();
+    expect(superWave!.piercing).toBe(true);
+    expect(state.bannerText).toBe('無雙必殺！');
+
+    // Advance until the piercing wave travels across both lined-up enemies
+    for (let tick = 0; tick < 45; tick++) {
+      state = stepWorld(state, IDLE_INPUT, FIXED_DT);
+      if (state.enemies.every((e) => !e.alive)) {
+        break;
+      }
+    }
+
+    const e1After = state.enemies.find((e) => e.id === enemy1.id);
+    const e2After = state.enemies.find((e) => e.id === enemy2.id);
+    expect(e1After?.alive).toBe(false);
+    expect(e2After?.alive).toBe(false);
   });
 });

@@ -15,8 +15,12 @@ import {
   COMPANION_IDS,
   ENEMY_KINDS,
   ENEMY_STATS,
+  HERO_CHARGE_TIME,
+  HERO_MAX_HOVER_FUEL,
   LEADER_IDS,
+  PROJECTILE_SPECS,
   type EnemyEntity,
+  type Projectile,
 } from '../src/game/gameTypes';
 import { createInitialWorldState, startStage } from '../src/game/world';
 import {
@@ -28,7 +32,13 @@ import {
   type WorldState,
 } from '../src/game/worldTypes';
 import { createDefaultSaveData } from '../src/engine/storage';
-import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH, type SaveData } from '../src/engine/types';
+import {
+  TILE_SIZE,
+  TileType,
+  VIEWPORT_HEIGHT,
+  VIEWPORT_WIDTH,
+  type SaveData,
+} from '../src/engine/types';
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -525,5 +535,121 @@ describe('M4 Renderer & Themes (src/render/renderer.ts)', () => {
     renderWorld(singleWithoutSpy.ctx, withoutDiao, 15);
 
     expect(singleWithSpy.totalDrawOps()).toBeGreaterThan(singleWithoutSpy.totalDrawOps());
+  });
+
+  it('renderWorld secret visual clues & Lv.3 hover / charge HUD', () => {
+    // 1. route_wei InvisibleSecretBlock draws golden sparkle clue (#ffe169 or #ffffff) before bumped
+    const wei = startStage(createInitialWorldState(), 'route_wei', 'wei');
+    let secretBlock: { col: number; row: number } | null = null;
+    for (let r = 0; r < wei.level.rows && !secretBlock; r++) {
+      for (let c = 0; c < wei.level.cols; c++) {
+        if (wei.level.grid.getTile(c, r) === TileType.InvisibleSecretBlock) {
+          secretBlock = { col: c, row: r };
+          break;
+        }
+      }
+    }
+    expect(secretBlock).not.toBeNull();
+    expect(wei.secretItem?.revealed).toBe(false);
+
+    const weiCamX = Math.max(0, secretBlock!.col * TILE_SIZE - 100);
+    const weiOnScreen: WorldState = { ...wei, cameraX: weiCamX };
+    const blockScreenX = Math.round(secretBlock!.col * TILE_SIZE - weiCamX);
+    const blockScreenY = secretBlock!.row * TILE_SIZE;
+
+    const sparkleCalls: FillRectRecord[] = [];
+    for (const tick of [0, 8, 16, 24]) {
+      const spy = createMockCanvasContext();
+      expect(() => renderWorld(spy.ctx, weiOnScreen, tick)).not.toThrow();
+      for (const call of spy.fillRectCalls) {
+        const inRegion =
+          call.x >= blockScreenX - 4 &&
+          call.x <= blockScreenX + TILE_SIZE + 4 &&
+          call.y >= blockScreenY - 4 &&
+          call.y <= blockScreenY + TILE_SIZE + 4;
+        const color = call.fillStyle.toLowerCase();
+        if (inRegion && (color === '#ffe169' || color === '#ffffff')) {
+          sparkleCalls.push(call);
+        }
+      }
+    }
+    expect(sparkleCalls.length).toBeGreaterThan(0);
+
+    // 2. route_wu DryWellPortal draws pulsing 5-color aura above the well
+    const wu = startStage(createInitialWorldState(), 'route_wu', 'wu');
+    let wellTile: { col: number; row: number } | null = null;
+    for (let r = 0; r < wu.level.rows && !wellTile; r++) {
+      for (let c = 0; c < wu.level.cols; c++) {
+        if (wu.level.grid.getTile(c, r) === TileType.DryWellPortal) {
+          wellTile = { col: c, row: r };
+          break;
+        }
+      }
+    }
+    expect(wellTile).not.toBeNull();
+
+    const wuCamX = Math.max(0, wellTile!.col * TILE_SIZE - 100);
+    const wuOnScreen: WorldState = { ...wu, cameraX: wuCamX };
+    const wellScreenX = Math.round(wellTile!.col * TILE_SIZE - wuCamX);
+    const wellScreenY = wellTile!.row * TILE_SIZE;
+
+    const wuSpy = createMockCanvasContext();
+    expect(() => renderWorld(wuSpy.ctx, wuOnScreen, 12)).not.toThrow();
+    const auraAboveWell = wuSpy.fillRectCalls.filter(
+      (call) =>
+        call.x >= wellScreenX - 6 &&
+        call.x <= wellScreenX + TILE_SIZE + 6 &&
+        call.y < wellScreenY &&
+        call.y >= wellScreenY - 24,
+    );
+    expect(auraAboveWell.length).toBeGreaterThan(0);
+    const auraColors = new Set(auraAboveWell.map((c) => c.fillStyle.toLowerCase()));
+    expect(auraColors.size).toBeGreaterThanOrEqual(2);
+
+    // 3. Lv.3 hero with isHovering & chargeTimer=0.9 draws thruster fuel ('翼') & charge ('氣') HUD + charged_super_wave
+    const superSpec = PROJECTILE_SPECS.charged_super_wave;
+    const superWave: Projectile = {
+      id: 'render-super-1',
+      owner: 'player',
+      kind: 'charged_super_wave',
+      x: wei.hero.body.x + 24,
+      y: wei.hero.body.y,
+      w: superSpec.w,
+      h: superSpec.h,
+      vx: superSpec.speed,
+      vy: 0,
+      damage: superSpec.damage,
+      life: superSpec.life,
+      active: true,
+      piercing: true,
+    };
+
+    const lv3Base: WorldState = {
+      ...wei,
+      cameraX: 0,
+      hero: {
+        ...wei.hero,
+        tier: 3,
+        isHovering: true,
+        hoverFuel: HERO_MAX_HOVER_FUEL * 0.7,
+        chargeTimer: HERO_CHARGE_TIME,
+      },
+      projectiles: [],
+    };
+    const lv3WithWave: WorldState = {
+      ...lv3Base,
+      projectiles: [superWave],
+    };
+
+    const noWaveSpy = createMockCanvasContext();
+    expect(() => renderWorld(noWaveSpy.ctx, lv3Base, 12)).not.toThrow();
+
+    const withWaveSpy = createMockCanvasContext();
+    expect(() => renderWorld(withWaveSpy.ctx, lv3WithWave, 12)).not.toThrow();
+
+    const hudText = withWaveSpy.fillTextCalls.map((c) => c.text).join(' ');
+    expect(hudText).toContain('翼');
+    expect(hudText).toContain('氣');
+    expect(withWaveSpy.totalDrawOps()).toBeGreaterThan(noWaveSpy.totalDrawOps());
   });
 });

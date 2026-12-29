@@ -71,11 +71,42 @@
                   </button>
                 </div>
 
-                <div class="stage4-faction-row">
-                  <span class="faction-label">洛陽出陣：</span>
-                  <button class="faction-pill is-selected" type="button" data-faction="wei">魏</button>
-                  <button class="faction-pill" type="button" data-faction="wu">吳</button>
-                  <button class="faction-pill" type="button" data-faction="shu">蜀</button>
+                <div class="secret-hints-bar" aria-label="密寶線索">
+                  <span class="secret-hint-item" data-secret-hint="sevenStarBlade">
+                    <em class="hint-star">☆</em> 魏:隱藏星磚
+                  </span>
+                  <span class="hint-sep">·</span>
+                  <span class="secret-hint-item" data-secret-hint="imperialSeal">
+                    <em class="hint-star">☆</em> 吳:五色枯井
+                  </span>
+                  <span class="hint-sep">·</span>
+                  <span class="secret-hint-item" data-secret-hint="chainLetter">
+                    <em class="hint-star">☆</em> 蜀:天橋高台
+                  </span>
+                </div>
+              </div>
+
+              <!-- Stage 4 Hero Picker Modal -->
+              <div id="stage4-hero-modal" class="stage4-hero-modal" role="dialog" aria-modal="true" aria-label="選擇洛陽出戰主帥">
+                <div class="stage4-modal-card">
+                  <h2 class="stage4-modal-title">選擇洛陽出戰主帥</h2>
+                  <div class="stage4-hero-grid">
+                    <button id="btn-pick-wei" class="hero-pick-card route-wei" type="button">
+                      <strong>曹操・魏</strong>
+                      <span>倚天劍氣</span>
+                    </button>
+                    <button id="btn-pick-wu" class="hero-pick-card route-wu" type="button">
+                      <strong>孫堅・吳</strong>
+                      <span>古錠烈刃</span>
+                    </button>
+                    <button id="btn-pick-shu" class="hero-pick-card route-shu" type="button">
+                      <strong>劉備・蜀</strong>
+                      <span>大耳雙鞭</span>
+                    </button>
+                  </div>
+                  <button id="btn-pick-cancel" class="fc-btn stage4-cancel-btn" type="button">
+                    返回選關
+                  </button>
                 </div>
               </div>
 

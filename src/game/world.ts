@@ -36,6 +36,8 @@ import {
   applyHeroPowerUp,
   createHero,
   resolveHeroEnemyCollision,
+  stepHeroCharge,
+  stepHeroHover,
   stepSlidingShellVsEnemies,
   triggerHeroAttack,
 } from './entities';
@@ -43,6 +45,7 @@ import {
   ENEMY_STATS,
   HERO_HITBOX_LV1,
   HERO_INVULN_DURATION,
+  HERO_MAX_HOVER_FUEL,
   type CompanionSquadState,
   type EnemyEntity,
   type EnemyKind,
@@ -416,13 +419,18 @@ export function stepWorld(
     p.dy = p.y - prevY;
   }
 
-  // 2. Hero physics step
+  // 2. Hero physics step & Lv.3 thruster hover
   const prevHeroFeet = state.hero.body.y + state.hero.body.h;
   const phys = stepPhysicsBody(state.hero.body, input, state.level.grid, state.platforms, stepDt);
   state.hero.body = phys.body;
   if (phys.jumped) {
     events.push('jump');
   }
+  state.hero = stepHeroHover(
+    state.hero,
+    { jumpPressed: input.jumpPressed && !phys.jumped, jumpHeld: input.jumpHeld },
+    stepDt,
+  );
 
   // Clamp hero horizontally within level bounds
   if (state.hero.body.x < 0) {
@@ -481,6 +489,14 @@ export function stepWorld(
     for (let i = 0; i < compAtk.projectiles.length; i++) {
       state.projectiles.push(compAtk.projectiles[i]);
     }
+  }
+  const chargeRes = stepHeroCharge(state.hero, input, stepDt, () => allocId('proj'));
+  state.hero = chargeRes.hero;
+  if (chargeRes.superProjectile !== null) {
+    state.projectiles.push(chargeRes.superProjectile);
+    events.push('attack');
+    state.bannerText = '無雙必殺！';
+    state.bannerTimer = 0.9;
   }
 
   // 5. Enemy wake, patrol & sliding shell sweeps
@@ -589,8 +605,10 @@ export function stepWorld(
             enemy.alive = false;
             state.hero.score += enemy.scoreValue;
           }
-          consumed = true;
-          break;
+          if (!proj.piercing) {
+            consumed = true;
+            break;
+          }
         }
       }
       if (!consumed && state.boss !== null && state.boss.alive && aabbOverlap(proj, state.boss)) {
@@ -724,7 +742,7 @@ export function stepWorld(
         state.bannerText = '獲得【重裝機甲核】裝甲+1 可碎磚！';
         state.bannerTimer = 2.2;
       } else if (pu.kind === 'beam_core') {
-        state.bannerText = '獲得【光束推進翼】按 A 發射光束！';
+        state.bannerText = '獲得【光束推進翼】按A發射光束・空中按B飛行！';
         state.bannerTimer = 2.2;
       }
       events.push('powerup');
@@ -836,6 +854,9 @@ export function stepWorld(
     state.hero.invulnTimer = HERO_INVULN_DURATION;
     state.hero.attackTimer = 0;
     state.hero.attackCooldown = 0;
+    state.hero.hoverFuel = HERO_MAX_HOVER_FUEL;
+    state.hero.isHovering = false;
+    state.hero.chargeTimer = 0;
     state.hero.body = {
       x: freshLevel.heroStart.x,
       y: freshLevel.heroStart.y,

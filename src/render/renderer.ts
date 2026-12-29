@@ -3,7 +3,13 @@
  */
 
 import { TILE_SIZE, TileType, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from '../engine/types';
-import type { PowerUpEntity, Projectile } from '../game/gameTypes';
+import {
+  HERO_CHARGE_TIME,
+  HERO_MAX_HOVER_FUEL,
+  type HeroState,
+  type PowerUpEntity,
+  type Projectile,
+} from '../game/gameTypes';
 import { shouldWakeEnemy } from '../game/level';
 import {
   BOSS_SPECS,
@@ -219,7 +225,7 @@ function drawTileGrid(
   for (let row = 0; row < level.rows; row++) {
     for (let col = startCol; col <= endCol; col++) {
       const tile = level.grid.getTile(col, row);
-      if (tile === TileType.Empty || tile === TileType.InvisibleSecretBlock) {
+      if (tile === TileType.Empty) {
         continue;
       }
       const x = Math.round(col * TILE_SIZE - cameraX);
@@ -382,7 +388,34 @@ function drawTileGrid(
           ctx.fillRect(x + 3 + wave * 3, y + 6, 4, 2);
           break;
         }
+        case TileType.InvisibleSecretBlock: {
+          // Twinkling golden star sparkles clueing the hidden secret block
+          const phase = Math.floor(frameTick / 8) % 4;
+          const sx = x + 3 + ((phase * 3) % 10);
+          const sy = y + 3 + ((phase * 5) % 10);
+          ctx.fillStyle = phase % 2 === 0 ? '#ffe169' : '#ffffff';
+          ctx.fillRect(sx, sy, 2, 2);
+          ctx.fillRect(sx - 1, sy, 4, 1);
+          ctx.fillRect(sx, sy - 1, 1, 4);
+          const sx2 = x + 11 - ((phase * 3) % 8);
+          const sy2 = y + TILE_SIZE - 3;
+          ctx.fillStyle = phase % 2 === 0 ? '#ffffff' : '#ffe169';
+          ctx.fillRect(sx2, sy2, 2, 2);
+          break;
+        }
         case TileType.DryWellPortal: {
+          // Pulsing vertical 5-color aura column (五色毫光) rising 40px above well rim
+          const auraColors = ['#ff4d6d', '#ffd23f', '#38e89e', '#3ce3ff', '#b366ff'];
+          const shift = Math.floor(frameTick / 5) % auraColors.length;
+          ctx.save();
+          ctx.globalAlpha = 0.52 + 0.16 * Math.sin(frameTick * 0.2);
+          for (let seg = 0; seg < 5; seg++) {
+            const segY = y - (seg + 1) * 8;
+            ctx.fillStyle = auraColors[(seg + shift) % auraColors.length];
+            const w = seg >= 3 ? 8 : 10;
+            ctx.fillRect(x + Math.floor((TILE_SIZE - w) / 2), segY, w, 8);
+          }
+          ctx.restore();
           ctx.fillStyle = '#3b404c';
           ctx.fillRect(x + 1, y, TILE_SIZE - 2, TILE_SIZE);
           ctx.fillStyle = '#141720';
@@ -546,6 +579,17 @@ function drawSecretItem(
   const x = Math.round(screenX);
   const y = Math.round(screenY + bob);
 
+  // Pulsing vertical golden-cyan beacon beam rising above uncollected revealed secret item
+  ctx.save();
+  const beamPulse = Math.floor(frameTick / 6) % 2;
+  ctx.globalAlpha = beamPulse === 0 ? 0.4 : 0.25;
+  ctx.fillStyle = beamPulse === 0 ? '#ffe169' : '#3ce3ff';
+  ctx.fillRect(x + 2, y - 56, item.w - 4, 56);
+  ctx.globalAlpha = beamPulse === 0 ? 0.58 : 0.34;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + 5, y - 56, 2, 56);
+  ctx.restore();
+
   // Pulsing golden halo
   ctx.save();
   ctx.globalAlpha = 0.55;
@@ -596,6 +640,27 @@ function drawProjectile(
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(x + 2, y + 2, proj.w - 4, proj.h - 4);
       break;
+    case 'charged_super_wave': {
+      // Giant 28x18 golden-cyan piercing crescent wave with bright white core & trailing sparks
+      const dir = proj.vx >= 0 ? 1 : -1;
+      ctx.fillStyle = '#3ce3ff';
+      ctx.fillRect(x + 1, y, proj.w - 2, proj.h);
+      ctx.fillStyle = flash === 0 ? '#ffe169' : '#ffd23f';
+      ctx.fillRect(x + 3, y + 2, proj.w - 6, proj.h - 4);
+      // Bright curved crescent leading edge
+      const edgeX = dir === 1 ? x + proj.w - 8 : x + 2;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(edgeX, y + 2, 6, proj.h - 4);
+      ctx.fillRect(dir === 1 ? x + proj.w - 4 : x, y + 5, 4, proj.h - 10);
+      // Inner white beam core
+      ctx.fillRect(x + 6, y + 6, proj.w - 12, proj.h - 12);
+      // Trailing sparks
+      const trailX = dir === 1 ? x - 4 : x + proj.w;
+      ctx.fillStyle = flash === 0 ? '#ffffff' : '#ffe169';
+      ctx.fillRect(trailX, y + 3, 3, 2);
+      ctx.fillRect(trailX + (dir === 1 ? -3 : 2), y + proj.h - 5, 3, 2);
+      break;
+    }
     case 'arrow_eyeball':
       ctx.fillStyle = '#d9d9e6';
       ctx.fillRect(x, y + 2, proj.w - 3, 2);
@@ -714,6 +779,38 @@ function drawHud(ctx: CanvasRenderingContext2D, state: Readonly<WorldState>): vo
   ctx.textAlign = 'right';
   ctx.fillStyle = timeLeft <= 30 ? '#ff6b6b' : '#dce7f5';
   ctx.fillText(`TIME ${timeLeft}`, VIEWPORT_WIDTH - 6, 9);
+
+  // Compact Lv.3 Thruster Fuel ('翼') & Charge ('氣') gauges below top HUD left
+  let gaugeY = 22;
+  if (state.hero.tier === 3) {
+    const ratio = Math.max(0, Math.min(1, state.hero.hoverFuel / HERO_MAX_HOVER_FUEL));
+    ctx.fillStyle = 'rgba(12, 16, 28, 0.8)';
+    ctx.fillRect(6, gaugeY, 58, 9);
+    ctx.fillStyle = '#3ce3ff';
+    ctx.fillRect(19, gaugeY + 2, Math.round(42 * ratio), 5);
+    ctx.strokeStyle = '#70e1ff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(18, gaugeY + 1, 44, 7);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#70e1ff';
+    ctx.fillText('翼', 8, gaugeY + 5);
+    gaugeY += 11;
+  }
+
+  if (state.hero.chargeTimer > 0.15) {
+    const ratio = Math.max(0, Math.min(1, state.hero.chargeTimer / HERO_CHARGE_TIME));
+    const isFull = state.hero.chargeTimer >= HERO_CHARGE_TIME - 1e-6;
+    ctx.fillStyle = 'rgba(12, 16, 28, 0.8)';
+    ctx.fillRect(6, gaugeY, 58, 9);
+    ctx.fillStyle = isFull ? '#ffffff' : '#ffe169';
+    ctx.fillRect(19, gaugeY + 2, Math.round(42 * ratio), 5);
+    ctx.strokeStyle = isFull ? '#ffe169' : '#d4a024';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(18, gaugeY + 1, 44, 7);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isFull ? '#ffffff' : '#ffe169';
+    ctx.fillText('氣', 8, gaugeY + 5);
+  }
 
   if (state.bannerText) {
     const bannerY = state.boss?.alive ? 44 : 28;
@@ -916,6 +1013,49 @@ function drawScreenOverlay(
   }
 }
 
+function drawHeroEffects(
+  ctx: CanvasRenderingContext2D,
+  hero: Readonly<HeroState>,
+  screenX: number,
+  screenY: number,
+  frameTick: number,
+): void {
+  if (!hero.alive) {
+    return;
+  }
+  const x = Math.round(screenX);
+  const y = Math.round(screenY);
+
+  // Thruster jet flames below hero boots/wings while hovering
+  if (hero.isHovering) {
+    const flare = Math.floor(frameTick / 2) % 2;
+    ctx.fillStyle = '#3ce3ff';
+    ctx.fillRect(x + 1, y + hero.body.h, 3, 5 + flare * 3);
+    ctx.fillRect(x + hero.body.w - 4, y + hero.body.h, 3, 5 + flare * 3);
+    ctx.fillStyle = flare === 0 ? '#ffe169' : '#ffffff';
+    ctx.fillRect(x + 2, y + hero.body.h, 1, 3 + flare * 2);
+    ctx.fillRect(x + hero.body.w - 3, y + hero.body.h, 1, 3 + flare * 2);
+  }
+
+  // Golden charge aura (flashing ring & sparks when full)
+  if (hero.chargeTimer > 0.15) {
+    const isFull = hero.chargeTimer >= HERO_CHARGE_TIME - 1e-6;
+    const pulse = Math.floor(frameTick / 3) % 2;
+    ctx.save();
+    ctx.globalAlpha = isFull ? (pulse === 0 ? 0.72 : 0.45) : 0.38;
+    ctx.strokeStyle = isFull && pulse === 0 ? '#ffffff' : '#ffe169';
+    ctx.lineWidth = isFull ? 2 : 1;
+    ctx.strokeRect(x - 3, y - 3, hero.body.w + 6, hero.body.h + 6);
+    if (isFull) {
+      ctx.fillStyle = pulse === 0 ? '#ffe169' : '#3ce3ff';
+      ctx.fillRect(x - 5, y + 2, 2, 2);
+      ctx.fillRect(x + hero.body.w + 3, y + 4, 2, 2);
+      ctx.fillRect(x + Math.floor(hero.body.w / 2), y - 6, 2, 2);
+    }
+    ctx.restore();
+  }
+}
+
 /**
  * Render the complete 16-bit frame for the current WorldState onto the 426x240 canvas.
  */
@@ -977,7 +1117,8 @@ export function renderWorld(
     drawCompanionSprite(ctx, unit, unit.x - camX, unit.y, frameTick);
   }
 
-  // Hero leader
+  // Hero leader & M7 charge/hover effects
+  drawHeroEffects(ctx, state.hero, state.hero.body.x - camX, state.hero.body.y, frameTick);
   drawHeroSprite(ctx, state.hero, state.hero.body.x - camX, state.hero.body.y, frameTick);
 
   // Live Boss

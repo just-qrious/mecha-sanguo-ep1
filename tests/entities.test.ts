@@ -4,6 +4,8 @@ import {
   applyHeroPowerUp,
   createHero,
   resolveHeroEnemyCollision,
+  stepHeroCharge,
+  stepHeroHover,
   stepSlidingShellVsEnemies,
   triggerHeroAttack,
 } from '../src/game/entities';
@@ -13,9 +15,13 @@ import {
   ENEMY_STATS,
   HERO_ATTACK_COOLDOWN,
   HERO_ATTACK_DURATION,
+  HERO_CHARGE_DAMAGE,
+  HERO_CHARGE_TIME,
   HERO_HITBOX_LV1,
   HERO_HITBOX_LV2,
+  HERO_HOVER_VY,
   HERO_INVULN_DURATION,
+  HERO_MAX_HOVER_FUEL,
   HERO_ORBS_PER_EXTRA_LIFE,
   HERO_STARTING_LIVES,
   HERO_STOMP_BOUNCE_VY,
@@ -30,12 +36,23 @@ import {
   type HeroState,
 } from '../src/game/gameTypes';
 import {
+  MAX_DT_CLAMP,
   TILE_SIZE,
   TileType,
   type AABB,
   type FactionId,
+  type InputState,
   type TileGridReader,
 } from '../src/engine/types';
+
+const IDLE_INPUT: InputState = Object.freeze({
+  left: false,
+  right: false,
+  jumpHeld: false,
+  jumpPressed: false,
+  actionHeld: false,
+  actionPressed: false,
+});
 
 function createGrid(
   cols = 20,
@@ -681,5 +698,172 @@ describe('stepSlidingShellVsEnemies', () => {
       alive: false,
     });
     expect(stepSlidingShellVsEnemies(deadShell, [deadShell, target]).killedIds).toEqual([]);
+  });
+});
+
+describe('stepHeroHover (M7)', () => {
+  it('prevents Lv.1 and Lv.2 heroes from hovering even when airborne with jumpHeld / jumpPressed', () => {
+    for (const tier of [1, 2] as const) {
+      const base = createHero('wei', 64, 100);
+      const hero: HeroState = {
+        ...base,
+        tier,
+        hoverFuel: HERO_MAX_HOVER_FUEL,
+        isHovering: false,
+        body: { ...base.body, grounded: false, vy: 40 },
+      };
+
+      const next = stepHeroHover(
+        hero,
+        { ...IDLE_INPUT, jumpHeld: true, jumpPressed: true },
+        0.05,
+      );
+
+      expect(next.isHovering).toBe(false);
+      expect(next.hoverFuel).toBe(HERO_MAX_HOVER_FUEL);
+      expect(next.body.vy).toBe(40);
+      // Purity check
+      expect(hero.isHovering).toBe(false);
+      expect(hero.hoverFuel).toBe(HERO_MAX_HOVER_FUEL);
+    }
+  });
+
+  it('activates hover for Lv.3 airborne hero on jumpHeld (vy >= -20) or mid-air jumpPressed, caps vy <= -55, drains clamped dt until 0, and recharges on landing', () => {
+    const base = createHero('shu', 64, 100);
+
+    // Holding jumpHeld when vy >= -20 activates hover and caps vy <= HERO_HOVER_VY (-55)
+    const fallingLv3: HeroState = {
+      ...base,
+      tier: 3,
+      hoverFuel: HERO_MAX_HOVER_FUEL,
+      isHovering: false,
+      body: { ...base.body, grounded: false, vy: -20 },
+    };
+    const hoveringHold = stepHeroHover(fallingLv3, { ...IDLE_INPUT, jumpHeld: true }, 0.05);
+    expect(hoveringHold.isHovering).toBe(true);
+    expect(hoveringHold.body.vy).toBeLessThanOrEqual(HERO_HOVER_VY);
+    expect(hoveringHold.hoverFuel).toBeCloseTo(HERO_MAX_HOVER_FUEL - 0.05, 5);
+    expect(fallingLv3.hoverFuel).toBe(HERO_MAX_HOVER_FUEL);
+
+    // Tapping jumpPressed in mid-air activates hover even while rising (vy < -20)
+    const risingLv3: HeroState = {
+      ...base,
+      tier: 3,
+      hoverFuel: HERO_MAX_HOVER_FUEL,
+      isHovering: false,
+      body: { ...base.body, grounded: false, vy: -120 },
+    };
+    const hoveringTap = stepHeroHover(
+      risingLv3,
+      { ...IDLE_INPUT, jumpPressed: true, jumpHeld: true },
+      0.05,
+    );
+    expect(hoveringTap.isHovering).toBe(true);
+    expect(hoveringTap.body.vy).toBeLessThanOrEqual(HERO_HOVER_VY);
+    expect(hoveringTap.hoverFuel).toBeCloseTo(HERO_MAX_HOVER_FUEL - 0.05, 5);
+
+    // Drains hoverFuel by clamped dt (MAX_DT_CLAMP = 0.1) and stops hovering once fuel hits 0
+    const clampedDrain = stepHeroHover(fallingLv3, { ...IDLE_INPUT, jumpHeld: true }, 1.0);
+    expect(clampedDrain.hoverFuel).toBeCloseTo(HERO_MAX_HOVER_FUEL - MAX_DT_CLAMP, 5);
+
+    const lowFuel: HeroState = {
+      ...fallingLv3,
+      hoverFuel: 0.02,
+      isHovering: true,
+      body: { ...fallingLv3.body, vy: 10 },
+    };
+    const depleted = stepHeroHover(lowFuel, { ...IDLE_INPUT, jumpHeld: true }, 0.05);
+    expect(depleted.hoverFuel).toBe(0);
+    expect(depleted.isHovering).toBe(false);
+
+    // Recharges hoverFuel = HERO_MAX_HOVER_FUEL immediately on landing (grounded === true)
+    const landed: HeroState = {
+      ...depleted,
+      hoverFuel: 0.25,
+      isHovering: true,
+      body: { ...depleted.body, grounded: true, vy: 0 },
+    };
+    const recharged = stepHeroHover(landed, IDLE_INPUT, 0.016);
+    expect(recharged.hoverFuel).toBe(HERO_MAX_HOVER_FUEL);
+    expect(recharged.isHovering).toBe(false);
+  });
+});
+
+describe('stepHeroCharge (M7)', () => {
+  it('accumulates chargeTimer up to HERO_CHARGE_TIME (0.9s) while actionHeld without firing', () => {
+    const nextId = vi.fn(() => 'super-never');
+    let hero: HeroState = {
+      ...createHero('wei', 64, 100),
+      chargeTimer: 0,
+    };
+
+    const first = stepHeroCharge(hero, { ...IDLE_INPUT, actionHeld: true }, 0.05, nextId);
+    expect(first.superProjectile).toBeNull();
+    expect(first.hero.chargeTimer).toBeCloseTo(0.05, 5);
+    expect(hero.chargeTimer).toBe(0);
+
+    // Step past 0.9s while still holding actionHeld — must clamp at HERO_CHARGE_TIME and not fire
+    hero = first.hero;
+    for (let i = 0; i < 25; i++) {
+      const res = stepHeroCharge(hero, { ...IDLE_INPUT, actionHeld: true }, 0.05, nextId);
+      expect(res.superProjectile).toBeNull();
+      hero = res.hero;
+    }
+    expect(hero.chargeTimer).toBeCloseTo(HERO_CHARGE_TIME, 5);
+    expect(nextId).not.toHaveBeenCalled();
+  });
+
+  it('resets chargeTimer to 0 with superProjectile === null when released before 0.9s', () => {
+    const nextId = vi.fn(() => 'super-early');
+    const hero: HeroState = {
+      ...createHero('shu', 64, 100),
+      chargeTimer: 0.5,
+    };
+
+    const res = stepHeroCharge(hero, IDLE_INPUT, 0.016, nextId);
+    expect(res.hero.chargeTimer).toBe(0);
+    expect(res.superProjectile).toBeNull();
+    expect(nextId).not.toHaveBeenCalled();
+  });
+
+  it('resets chargeTimer and fires piercing charged_super_wave (28x18, vx=facing*300, damage 3 or 4 with sevenStarBoost) when released at >= 0.9s', () => {
+    const nextId1 = vi.fn(() => 'super-1');
+    const readyRight: HeroState = {
+      ...createHero('wu', 80, 100, { sevenStarBoost: false }),
+      chargeTimer: HERO_CHARGE_TIME,
+    };
+
+    const resRight = stepHeroCharge(readyRight, IDLE_INPUT, 0.016, nextId1);
+    expect(nextId1).toHaveBeenCalledTimes(1);
+    expect(resRight.hero.chargeTimer).toBe(0);
+    expect(resRight.superProjectile).not.toBeNull();
+    expect(resRight.superProjectile!.id).toBe('super-1');
+    expect(resRight.superProjectile!.owner).toBe('player');
+    expect(resRight.superProjectile!.kind).toBe('charged_super_wave');
+    expect(resRight.superProjectile!.w).toBe(PROJECTILE_SPECS.charged_super_wave.w);
+    expect(resRight.superProjectile!.h).toBe(PROJECTILE_SPECS.charged_super_wave.h);
+    expect(resRight.superProjectile!.vx).toBe(PROJECTILE_SPECS.charged_super_wave.speed);
+    expect(resRight.superProjectile!.vy).toBe(0);
+    expect(resRight.superProjectile!.piercing).toBe(true);
+    expect(resRight.superProjectile!.damage).toBe(HERO_CHARGE_DAMAGE);
+    expect(resRight.superProjectile!.active).toBe(true);
+
+    // With sevenStarBoost === true & facing left
+    const nextId2 = vi.fn(() => 'super-2');
+    const baseBoost = createHero('wei', 80, 100, { sevenStarBoost: true });
+    const readyLeftBoost: HeroState = {
+      ...baseBoost,
+      chargeTimer: HERO_CHARGE_TIME,
+      body: { ...baseBoost.body, facing: -1 },
+    };
+
+    const resLeft = stepHeroCharge(readyLeftBoost, IDLE_INPUT, 0.016, nextId2);
+    expect(nextId2).toHaveBeenCalledTimes(1);
+    expect(resLeft.hero.chargeTimer).toBe(0);
+    expect(resLeft.superProjectile).not.toBeNull();
+    expect(resLeft.superProjectile!.kind).toBe('charged_super_wave');
+    expect(resLeft.superProjectile!.vx).toBe(-PROJECTILE_SPECS.charged_super_wave.speed);
+    expect(resLeft.superProjectile!.piercing).toBe(true);
+    expect(resLeft.superProjectile!.damage).toBe(4);
   });
 });

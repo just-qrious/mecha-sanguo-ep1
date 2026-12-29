@@ -2,12 +2,13 @@
  * Pure hero lifecycle, power-ups, damage priority, attacks, and enemy/shell collisions (M2).
  */
 
-import { aabbOverlap } from '../engine/physics';
+import { aabbOverlap, clampDt } from '../engine/physics';
 import {
   TILE_SIZE,
   TileType,
   type AABB,
   type FactionId,
+  type InputState,
   type TileGridReader,
 } from '../engine/types';
 import { tryAbsorbDamageWithCompanion } from './companions';
@@ -15,9 +16,13 @@ import {
   FACTION_ROSTERS,
   HERO_ATTACK_COOLDOWN,
   HERO_ATTACK_DURATION,
+  HERO_CHARGE_DAMAGE,
+  HERO_CHARGE_TIME,
   HERO_HITBOX_LV1,
   HERO_HITBOX_LV2,
+  HERO_HOVER_VY,
   HERO_INVULN_DURATION,
+  HERO_MAX_HOVER_FUEL,
   HERO_ORBS_PER_EXTRA_LIFE,
   HERO_STARTING_LIVES,
   HERO_STOMP_BOUNCE_VY,
@@ -29,6 +34,7 @@ import {
   type CreateHeroOptions,
   type EnemyEntity,
   type HeroAttackResult,
+  type HeroChargeResult,
   type HeroDamageResult,
   type HeroEnemyCollisionResult,
   type HeroState,
@@ -41,6 +47,7 @@ import {
 } from './gameTypes';
 
 const EDGE_EPS = 1e-6;
+const TIMER_EPS = 1e-9;
 
 function cloneHero(hero: Readonly<HeroState>): HeroState {
   return {
@@ -122,6 +129,9 @@ export function createHero(
     invulnTimer: 0,
     attackTimer: 0,
     attackCooldown: 0,
+    hoverFuel: HERO_MAX_HOVER_FUEL,
+    isHovering: false,
+    chargeTimer: 0,
     imperialShield: options?.imperialShield ?? false,
     sevenStarBoost: options?.sevenStarBoost ?? false,
     lives: HERO_STARTING_LIVES,
@@ -234,6 +244,7 @@ export function applyHeroDamage(
     nextHero.body.h = HERO_HITBOX_LV1.h;
     nextHero.body.y = feetY - HERO_HITBOX_LV1.h;
     nextHero.invulnTimer = HERO_INVULN_DURATION;
+    nextHero.isHovering = false;
     return {
       hero: nextHero,
       squad: companionAbsorb.squad,
@@ -243,6 +254,8 @@ export function applyHeroDamage(
 
   const nextHero = cloneHero(hero);
   nextHero.alive = false;
+  nextHero.isHovering = false;
+  nextHero.chargeTimer = 0;
   nextHero.lives = Math.max(0, nextHero.lives - 1);
   return {
     hero: nextHero,
@@ -308,6 +321,101 @@ export function triggerHeroAttack(
     meleeHitbox,
     projectile,
   };
+}
+
+/** Advance Lv.3 Beam Wing Mecha thruster hover fuel and vertical thrust (M7). */
+export function stepHeroHover(
+  hero: Readonly<HeroState>,
+  input: Pick<InputState, 'jumpPressed' | 'jumpHeld'>,
+  dt: number,
+): HeroState {
+  const stepDt = clampDt(dt);
+  const next = cloneHero(hero);
+
+  if (!next.alive) {
+    next.isHovering = false;
+    return next;
+  }
+
+  if (next.body.grounded) {
+    next.hoverFuel = HERO_MAX_HOVER_FUEL;
+    next.isHovering = false;
+    return next;
+  }
+
+  const wantsHover =
+    next.tier === 3 &&
+    next.hoverFuel > 0 &&
+    (input.jumpPressed || (input.jumpHeld && (next.isHovering || next.body.vy >= -20)));
+
+  if (wantsHover) {
+    next.isHovering = true;
+    next.body.vy = Math.min(next.body.vy, HERO_HOVER_VY);
+    const remaining = next.hoverFuel - stepDt;
+    next.hoverFuel = remaining <= TIMER_EPS ? 0 : remaining;
+    if (next.hoverFuel === 0) {
+      next.isHovering = false;
+    }
+  } else {
+    next.isHovering = false;
+  }
+
+  return next;
+}
+
+/** Advance hero attack charge timer and release piercing charged_super_wave when fully charged (M7). */
+export function stepHeroCharge(
+  hero: Readonly<HeroState>,
+  actionHeldOrInput: boolean | Pick<InputState, 'actionHeld'>,
+  dt: number,
+  nextProjectileId: () => string,
+): HeroChargeResult {
+  const actionHeld =
+    typeof actionHeldOrInput === 'boolean' ? actionHeldOrInput : actionHeldOrInput.actionHeld;
+  const stepDt = clampDt(dt);
+  const nextHero = cloneHero(hero);
+
+  if (!nextHero.alive) {
+    nextHero.chargeTimer = 0;
+    return { hero: nextHero, superProjectile: null };
+  }
+
+  if (actionHeld) {
+    nextHero.chargeTimer = Math.min(HERO_CHARGE_TIME, nextHero.chargeTimer + stepDt);
+    return { hero: nextHero, superProjectile: null };
+  }
+
+  if (nextHero.chargeTimer >= HERO_CHARGE_TIME - EDGE_EPS) {
+    const spec = PROJECTILE_SPECS.charged_super_wave;
+    const facing = nextHero.body.facing;
+    const damage = nextHero.sevenStarBoost ? HERO_CHARGE_DAMAGE + 1 : HERO_CHARGE_DAMAGE;
+    nextHero.chargeTimer = 0;
+    nextHero.attackTimer = HERO_ATTACK_DURATION;
+
+    // Align bottom edge to feet when Lv.1 (h=14 < 18) so the wave doesn't clip the floor tile
+    const centeredY = nextHero.body.y + Math.floor((nextHero.body.h - spec.h) / 2);
+    const floorSafeY = nextHero.body.y + nextHero.body.h - spec.h;
+    const superProjectile: Projectile = {
+      id: nextProjectileId(),
+      owner: 'player',
+      kind: 'charged_super_wave',
+      x: facing === 1 ? nextHero.body.x + nextHero.body.w : nextHero.body.x - spec.w,
+      y: Math.min(centeredY, floorSafeY),
+      w: spec.w,
+      h: spec.h,
+      vx: facing * spec.speed,
+      vy: 0,
+      damage,
+      life: spec.life,
+      piercing: true,
+      active: true,
+    };
+
+    return { hero: nextHero, superProjectile };
+  }
+
+  nextHero.chargeTimer = 0;
+  return { hero: nextHero, superProjectile: null };
 }
 
 /** Resolve overlap between hero and a single enemy (stomp, shell kick, or hurt). */

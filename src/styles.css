@@ -261,38 +261,123 @@ body {
   color: #56f0c4;
 }
 
-.stage4-faction-row {
+.secret-hints-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(12, 16, 28, 0.85);
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  background: rgba(12, 16, 28, 0.88);
   border: 1px solid #f5c542;
   border-radius: 999px;
   padding: 3px 10px;
-}
-
-.faction-label {
-  font-size: 10px;
-  color: #ffe45e;
-}
-
-.faction-pill {
-  appearance: none;
-  border: 1px solid #9ca3af;
-  border-radius: 999px;
-  background: #232a3d;
+  font-size: 9px;
   color: #e2e8f0;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 9px;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.faction-pill.is-selected {
-  background: #ffd23f;
-  border-color: #fff3b0;
-  color: #1f1406;
+.secret-hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.secret-hint-item .hint-star {
+  font-style: normal;
+  color: #9ca3af;
+}
+
+.secret-hint-item.is-found {
+  color: #ffe97d;
+}
+
+.secret-hint-item.is-found .hint-star {
+  color: #56f0c4;
+}
+
+.hint-sep {
+  color: #f5c542;
+  opacity: 0.7;
+}
+
+/* Dedicated Stage 4 Hero Picker Modal */
+.stage4-hero-modal {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: rgba(10, 12, 22, 0.86);
+  pointer-events: auto;
+}
+
+.stage4-hero-modal.is-open {
+  display: flex;
+}
+
+.stage4-modal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 340px);
+  padding: 12px;
+  border-radius: 10px;
+  border: 2px solid #f5c542;
+  background: rgba(20, 24, 38, 0.96);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+}
+
+.stage4-modal-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffd23f;
+  letter-spacing: 0.05em;
+}
+
+.stage4-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.hero-pick-card {
+  appearance: none;
+  border: 2px solid #f5c542;
+  border-radius: 8px;
+  padding: 12px 6px;
+  color: #ffffff;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.75);
+}
+
+.hero-pick-card strong {
+  font-size: 11px;
+}
+
+.hero-pick-card span {
+  font-size: 9px;
+  color: #ffe97d;
+}
+
+.hero-pick-card:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.75);
+}
+
+.stage4-cancel-btn {
+  font-size: 10px;
+  padding: 5px 14px;
 }
 
 .fc-btn {
