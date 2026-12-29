@@ -241,6 +241,19 @@ describe('M4 Sprites & Palettes (src/render/sprites.ts)', () => {
     expect(deadSpy.totalDrawOps()).toBe(0);
   });
 
+  it('renders high-detail 16-bit outlined chibi hero sprites (>= 25 draw ops for Lv.1 Liu Bei including dark pixel outline)', () => {
+    const liuBeiLv1 = createHero('shu', 100, 160);
+    const spy = createMockCanvasContext();
+
+    drawHeroSprite(spy.ctx, liuBeiLv1, 100, 160, 0);
+
+    expect(spy.fillRectCalls.length).toBeGreaterThanOrEqual(25);
+    const hasDarkOutline = spy.fillRectCalls.some(
+      (call) => call.fillStyle.toLowerCase() === '#14101c',
+    );
+    expect(hasDarkOutline).toBe(true);
+  });
+
   it('drawCompanionSprite renders all 6 active companions and skips inactive companions', () => {
     const squads = [
       createCompanionSquad('wei', 50, 160),

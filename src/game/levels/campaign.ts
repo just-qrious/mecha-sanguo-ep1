@@ -172,7 +172,6 @@ function buildRouteWu(): StageDefinition {
       },
     ],
     powerUps: [
-      { id: 'wu-jade1', kind: 'jade_core', x: 11 * TILE_SIZE + 2, y: 10 * TILE_SIZE },
       { id: 'wu-orb1', kind: 'energy_orb', x: 25 * TILE_SIZE + 2, y: 11 * TILE_SIZE },
     ],
     boss: {
@@ -244,7 +243,6 @@ function buildRouteShu(): StageDefinition {
       },
     ],
     powerUps: [
-      { id: 'shu-jade1', kind: 'jade_core', x: 12 * TILE_SIZE + 2, y: 10 * TILE_SIZE },
       { id: 'shu-orb1', kind: 'energy_orb', x: 34 * TILE_SIZE + 2, y: 9 * TILE_SIZE },
     ],
     boss: {
@@ -320,10 +318,7 @@ function buildStage4Luoyang(): StageDefinition {
         speed: 45,
       },
     ],
-    powerUps: [
-      { id: 's4-jade1', kind: 'jade_core', x: 11 * TILE_SIZE + 2, y: 10 * TILE_SIZE },
-      { id: 's4-beam1', kind: 'beam_core', x: 46 * TILE_SIZE + 2, y: 10 * TILE_SIZE },
-    ],
+    powerUps: [],
     boss: {
       id: 'dongzhuo',
       x: 72 * TILE_SIZE,

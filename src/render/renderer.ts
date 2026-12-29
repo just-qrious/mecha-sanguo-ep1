@@ -226,59 +226,150 @@ function drawTileGrid(
 
       switch (tile) {
         case TileType.Solid: {
+          // Ground body with crisp 16-bit dark outline bevel & subtle soil strata
           ctx.fillStyle = palette.ground;
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
           const above = row > 0 ? level.grid.getTile(col, row - 1) : TileType.Empty;
-          if (above !== TileType.Solid) {
-            ctx.fillStyle = palette.groundTop;
-            ctx.fillRect(x, y, TILE_SIZE, 4);
-          }
+          const left = col > 0 ? level.grid.getTile(col - 1, row) : TileType.Solid;
+          const right = col < level.cols - 1 ? level.grid.getTile(col + 1, row) : TileType.Solid;
+          // Sub-surface mortar/stone variation
           ctx.fillStyle = palette.mountainNear;
-          ctx.fillRect(x, y + TILE_SIZE - 1, TILE_SIZE, 1);
-          ctx.fillRect(x + 7, y + 6, 2, 2);
+          ctx.fillRect(x, y + TILE_SIZE - 2, TILE_SIZE, 2);
+          ctx.fillRect(x + 2, y + 7, 3, 2);
+          ctx.fillRect(x + 10, y + 10, 4, 2);
+          ctx.fillRect(x + 6, y + 12, 2, 2);
+          // Warm rock highlights
+          ctx.fillStyle = palette.brickLight;
+          ctx.fillRect(x + 3, y + 8, 2, 1);
+          ctx.fillRect(x + 11, y + 11, 2, 1);
+          if (above !== TileType.Solid) {
+            // Layered top turf/ledge cap with crisp #14101c ink line
+            ctx.fillStyle = '#14101c';
+            ctx.fillRect(x, y, TILE_SIZE, 1);
+            ctx.fillRect(x, y + 4, TILE_SIZE, 1);
+            ctx.fillStyle = palette.groundTop;
+            ctx.fillRect(x, y + 1, TILE_SIZE, 3);
+            ctx.fillStyle = palette.accent;
+            ctx.fillRect(x + 1, y + 1, 5, 1);
+            ctx.fillRect(x + 9, y + 1, 4, 1);
+            // Tuft overhang pixels
+            ctx.fillStyle = palette.groundTop;
+            ctx.fillRect(x + 3, y + 5, 2, 1);
+            ctx.fillRect(x + 11, y + 5, 3, 1);
+          }
+          if (left !== TileType.Solid) {
+            ctx.fillStyle = '#14101c';
+            ctx.fillRect(x, y, 1, TILE_SIZE);
+          }
+          if (right !== TileType.Solid) {
+            ctx.fillStyle = '#14101c';
+            ctx.fillRect(x + TILE_SIZE - 1, y, 1, TILE_SIZE);
+          }
           break;
         }
         case TileType.CrackedBrick: {
-          ctx.fillStyle = palette.brick;
+          // Classic SNES 4-course beveled brick block with crisp #14101c border & cracks
+          ctx.fillStyle = '#14101c';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          // Dark mortar base
+          ctx.fillStyle = '#2a1815';
+          ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+          // Top brick row (2 halves)
+          ctx.fillStyle = palette.brick;
+          ctx.fillRect(x + 1, y + 1, 7, 6);
+          ctx.fillRect(x + 9, y + 1, 6, 6);
           ctx.fillStyle = palette.brickLight;
-          ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, 6);
-          ctx.fillRect(x + 1, y + 9, 6, 6);
-          ctx.fillRect(x + 9, y + 9, 6, 6);
-          // Subtle crack line
-          ctx.fillStyle = '#1f1614';
-          ctx.fillRect(x + 6, y + 3, 1, 5);
-          ctx.fillRect(x + 7, y + 7, 2, 2);
+          ctx.fillRect(x + 1, y + 1, 6, 2);
+          ctx.fillRect(x + 9, y + 1, 5, 2);
+          // Bottom brick row (offset courses)
+          ctx.fillStyle = palette.brick;
+          ctx.fillRect(x + 1, y + 8, 3, 7);
+          ctx.fillRect(x + 5, y + 8, 7, 7);
+          ctx.fillRect(x + 13, y + 8, 2, 7);
+          ctx.fillStyle = palette.brickLight;
+          ctx.fillRect(x + 1, y + 8, 3, 2);
+          ctx.fillRect(x + 5, y + 8, 6, 2);
+          ctx.fillRect(x + 13, y + 8, 2, 2);
+          // Crisp dark mortar & shadow bottom edges
+          ctx.fillStyle = '#14101c';
+          ctx.fillRect(x + 1, y + 7, TILE_SIZE - 2, 1);
+          ctx.fillRect(x + 8, y + 1, 1, 6);
+          ctx.fillRect(x + 4, y + 8, 1, 7);
+          ctx.fillRect(x + 12, y + 8, 1, 7);
+          // Jagged crack detail
+          ctx.fillStyle = '#14101c';
+          ctx.fillRect(x + 6, y + 3, 1, 4);
+          ctx.fillRect(x + 7, y + 6, 2, 2);
+          ctx.fillRect(x + 8, y + 8, 1, 4);
           break;
         }
         case TileType.SupplyBlock: {
+          // Warm classic Super Mario golden-amber '?' block with crisp #14101c border & bevel
           const pulse = Math.floor(frameTick / 10) % 2;
-          ctx.fillStyle = '#24180b';
+          const bodyColor = pulse === 0 ? '#f5a623' : '#ffbc38';
+          const hiColor = pulse === 0 ? '#ffe26a' : '#fff099';
+          // 1px dark outer pixel border
+          ctx.fillStyle = '#14101c';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-          ctx.fillStyle = pulse === 0 ? palette.supply : palette.accent;
+          // Main amber body
+          ctx.fillStyle = bodyColor;
           ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-          ctx.fillStyle = '#2b1b0a';
+          // Top & left bright bevel highlight
+          ctx.fillStyle = hiColor;
+          ctx.fillRect(x + 1, y + 1, TILE_SIZE - 3, 2);
+          ctx.fillRect(x + 1, y + 1, 2, TILE_SIZE - 3);
+          // Bottom & right deep amber shadow bevel
+          ctx.fillStyle = '#b86b00';
+          ctx.fillRect(x + 1, y + TILE_SIZE - 3, TILE_SIZE - 2, 2);
+          ctx.fillRect(x + TILE_SIZE - 3, y + 2, 2, TILE_SIZE - 3);
+          // 4 dark corner rivets
+          ctx.fillStyle = '#14101c';
           ctx.fillRect(x + 2, y + 2, 1, 1);
           ctx.fillRect(x + 13, y + 2, 1, 1);
           ctx.fillRect(x + 2, y + 13, 1, 1);
           ctx.fillRect(x + 13, y + 13, 1, 1);
-          ctx.font = 'bold 10px monospace';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#2b1b0a';
-          ctx.fillText('?', x + 8, y + 9);
+          // Crisp pixel '?' glyph with dark drop shadow
+          ctx.fillStyle = '#14101c';
+          ctx.fillRect(x + 6, y + 4, 5, 2);
+          ctx.fillRect(x + 5, y + 5, 2, 2);
+          ctx.fillRect(x + 9, y + 5, 2, 3);
+          ctx.fillRect(x + 7, y + 7, 3, 2);
+          ctx.fillRect(x + 7, y + 8, 2, 2);
+          ctx.fillRect(x + 7, y + 11, 2, 2);
+          // Warm bright '?' face shifted 1px up-left
+          ctx.fillStyle = '#fff6cc';
+          ctx.fillRect(x + 5, y + 3, 5, 2);
+          ctx.fillRect(x + 4, y + 4, 2, 2);
+          ctx.fillRect(x + 8, y + 4, 2, 3);
+          ctx.fillRect(x + 6, y + 6, 3, 2);
+          ctx.fillRect(x + 6, y + 7, 2, 2);
+          ctx.fillRect(x + 6, y + 10, 2, 2);
           break;
         }
         case TileType.UsedBlock: {
-          ctx.fillStyle = '#1c1816';
+          // Spent riveted bronze/iron block with crisp #14101c bevels
+          ctx.fillStyle = '#14101c';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
           ctx.fillStyle = palette.used;
           ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+          // Top/left dim highlight & bottom/right shadow bevel
+          ctx.fillStyle = '#7c7067';
+          ctx.fillRect(x + 1, y + 1, TILE_SIZE - 3, 1);
+          ctx.fillRect(x + 1, y + 1, 1, TILE_SIZE - 3);
+          ctx.fillStyle = '#2d2622';
+          ctx.fillRect(x + 1, y + TILE_SIZE - 2, TILE_SIZE - 2, 1);
+          ctx.fillRect(x + TILE_SIZE - 2, y + 2, 1, TILE_SIZE - 2);
+          // 4 inset rivets
+          ctx.fillStyle = '#14101c';
+          ctx.fillRect(x + 3, y + 3, 2, 2);
+          ctx.fillRect(x + 11, y + 3, 2, 2);
+          ctx.fillRect(x + 3, y + 11, 2, 2);
+          ctx.fillRect(x + 11, y + 11, 2, 2);
           ctx.fillStyle = '#6e655e';
           ctx.fillRect(x + 3, y + 3, 1, 1);
-          ctx.fillRect(x + 12, y + 3, 1, 1);
-          ctx.fillRect(x + 3, y + 12, 1, 1);
-          ctx.fillRect(x + 12, y + 12, 1, 1);
+          ctx.fillRect(x + 11, y + 3, 1, 1);
+          ctx.fillRect(x + 3, y + 11, 1, 1);
+          ctx.fillRect(x + 11, y + 11, 1, 1);
           break;
         }
         case TileType.Lava: {

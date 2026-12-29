@@ -1,8 +1,14 @@
 /**
  * Procedural 16-bit Pixel-Aligned Q-Version Chibi Sprite Renderer (M4).
  *
+ * Super Mario World / SNES inspired pixel ink aesthetic:
+ * - Crisp `#14101c` dark pixel outlines around every silhouette
+ * - 2-tone armor/clothing shading with bright specular highlights
+ * - Expressive chibi eyes with white specular glints
+ * - Animated walking boots anchored to the bottom-center of each physics hitbox
+ *
  * Zero external image assets — all 13 named Three Kingdoms mecha characters
- * and 3 enemy archetypes are rendered cleanly with crisp integer coordinates.
+ * and 3 enemy archetypes are rendered cleanly with integer coordinates.
  */
 
 import type {
@@ -24,104 +30,107 @@ export interface CharacterPalette {
   readonly outline: string;
 }
 
+/** Shared crisp 16-bit SNES pixel ink outline color. */
+const INK = '#14101c';
+
 const CHARACTER_PALETTES: Readonly<Record<CharacterVisualId, CharacterPalette>> = Object.freeze({
   // Leaders (3)
   caocao: Object.freeze({
-    primary: '#5e2b97', // Imperial purple
-    secondary: '#2b1647', // Deep violet armor
+    primary: '#6d35b0', // Imperial purple
+    secondary: '#331a59', // Deep violet armor
     accent: '#f5c542', // Gold crest & trim
-    skin: '#f2c9a0',
-    outline: '#140c21',
+    skin: '#f6cfa6',
+    outline: INK,
   }),
   liubei: Object.freeze({
-    primary: '#268a4e', // Shu emerald
-    secondary: '#eef2eb', // Ivory tunic
-    accent: '#f2cf4e', // Gold trim & earlobe whip glow
-    skin: '#f4cca2',
-    outline: '#102418',
+    primary: '#269956', // Shu emerald
+    secondary: '#eef4ec', // Ivory Han tunic
+    accent: '#f5d24e', // Gold trim & earlobe whip glow
+    skin: '#f7cfa8',
+    outline: INK,
   }),
   sunjian: Object.freeze({
-    primary: '#d44a20', // Tiger crimson-orange
+    primary: '#e05822', // Tiger crimson-orange
     secondary: '#8a4c20', // Bear pelt / leather
-    accent: '#f5b82e', // Golden bear-head buckle
-    skin: '#dfa878',
-    outline: '#241109',
+    accent: '#f5bc2e', // Golden bear-head buckle
+    skin: '#e8b384',
+    outline: INK,
   }),
 
   // Companions (6)
   xiahoudun: Object.freeze({
-    primary: '#1d2d50', // Dark navy
-    secondary: '#3c5280', // Steel blue
-    accent: '#e03e3e', // Arrow/eyeball crimson
-    skin: '#e8be94',
-    outline: '#0d1324',
+    primary: '#1f335c', // Dark navy
+    secondary: '#456099', // Steel blue highlight
+    accent: '#e84141', // Arrow/eyeball crimson
+    skin: '#ecc298',
+    outline: INK,
   }),
   xiahouyuan: Object.freeze({
-    primary: '#c7d3e0', // Silver plate
-    secondary: '#4d6b88', // Slate blue
+    primary: '#cad8e6', // Silver plate
+    secondary: '#4f7091', // Slate blue
     accent: '#3ce3ff', // Cyan beam visor
-    skin: '#ecc49c',
-    outline: '#182433',
+    skin: '#f0c8a0',
+    outline: INK,
   }),
   guanyu: Object.freeze({
-    primary: '#1f7a4c', // Emerald cloak
-    secondary: '#0f472a', // Dark jade armor
-    accent: '#f0c040', // Gold trim
-    skin: '#d43f3a', // Iconic crimson face
-    outline: '#0e2418',
+    primary: '#1e8a52', // Emerald cloak
+    secondary: '#0f4d2d', // Dark jade armor
+    accent: '#f5c542', // Gold trim
+    skin: '#d93832', // Iconic crimson face
+    outline: INK,
   }),
   zhangfei: Object.freeze({
-    primary: '#23262e', // Matte black armor
-    secondary: '#464a59', // Iron plate
-    accent: '#ff5a1f', // Blazing flame spear
-    skin: '#dfae80',
-    outline: '#0e0f14',
+    primary: '#252933', // Matte black armor
+    secondary: '#b8252e', // Crimson battle trim
+    accent: '#ff6624', // Blazing flame spear
+    skin: '#e3b284',
+    outline: INK,
   }),
   chengpu: Object.freeze({
-    primary: '#a82832', // Weathered crimson
-    secondary: '#8d663c', // Bronze armor
-    accent: '#edf0f5', // Silver-white beard
-    skin: '#e3b488',
-    outline: '#261214',
+    primary: '#b32d38', // Weathered crimson
+    secondary: '#996d3f', // Bronze armor
+    accent: '#eef2f7', // Silver-white beard
+    skin: '#e6b88c',
+    outline: INK,
   }),
   huanggai: Object.freeze({
-    primary: '#303642', // Dark iron
-    secondary: '#b5262e', // Crimson sash
-    accent: '#ffcf33', // Golden steel whip
-    skin: '#d9a374',
-    outline: '#14171f',
+    primary: '#353c4a', // Dark iron
+    secondary: '#bf2a34', // Crimson sash
+    accent: '#ffd238', // Golden steel whip
+    skin: '#dca676',
+    outline: INK,
   }),
 
   // Bosses (3)
   huaxiong: Object.freeze({
-    primary: '#454c59', // Gunmetal
-    secondary: '#262a33', // Dark steel
-    accent: '#d92638', // Crimson plume
-    skin: '#cfa27c',
-    outline: '#111318',
+    primary: '#4a5261', // Gunmetal
+    secondary: '#282d38', // Dark steel
+    accent: '#e0283c', // Crimson plume
+    skin: '#d4a47e',
+    outline: INK,
   }),
   lubu: Object.freeze({
-    primary: '#cc1f2b', // Imperial crimson
-    secondary: '#2a181e', // Obsidian dark mail
+    primary: '#d4202c', // Imperial crimson
+    secondary: '#2b1920', // Obsidian dark mail
     accent: '#ffd23f', // Gleaming gold
-    skin: '#f0c098',
-    outline: '#16090c',
+    skin: '#f2c49c',
+    outline: INK,
   }),
   dongzhuo: Object.freeze({
-    primary: '#1e1a24', // Tyrannical black
-    secondary: '#d4a024', // Royal gold
+    primary: '#211c29', // Tyrannical black
+    secondary: '#d9a426', // Royal gold
     accent: '#ff6a00', // Molten orange core
-    skin: '#ddb092',
-    outline: '#0d0a10',
+    skin: '#e0b394',
+    outline: INK,
   }),
 
   // NPC (1)
   diaochan: Object.freeze({
-    primary: '#f279b1', // Sakura pink
-    secondary: '#2eb8ac', // Jade teal
-    accent: '#ffe184', // Ribbon gold
-    skin: '#fbe0d2',
-    outline: '#3d192b',
+    primary: '#f57cb4', // Sakura pink
+    secondary: '#30c7ba', // Jade teal
+    accent: '#ffe280', // Ribbon gold
+    skin: '#fce2d4',
+    outline: INK,
   }),
 });
 
@@ -140,6 +149,46 @@ function px(
 ): void {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+/** Draw a pixel-rounded `#14101c` outlined box filled with base color and optional highlight strip. */
+function outlinedBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  highlight?: string,
+): void {
+  px(ctx, x + 1, y, w - 2, h, INK);
+  px(ctx, x, y + 1, w, h - 2, INK);
+  px(ctx, x + 1, y + 1, w - 2, h - 2, fill);
+  if (highlight && w >= 4 && h >= 4) {
+    px(ctx, x + 1, y + 1, w - 3, 1, highlight);
+  }
+}
+
+/** Draw an expressive anime/chibi eye pair facing right (+x) with white specular highlight. */
+function drawChibiEyes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  eyeColor = INK,
+  wide = false,
+): void {
+  if (wide) {
+    px(ctx, x, y, 3, 3, '#ffffff');
+    px(ctx, x + 1, y + 1, 2, 2, eyeColor);
+    px(ctx, x + 1, y + 1, 1, 1, '#ffffff');
+    px(ctx, x + 4, y, 2, 3, '#ffffff');
+    px(ctx, x + 5, y + 1, 1, 2, eyeColor);
+  } else {
+    px(ctx, x, y, 2, 3, eyeColor);
+    px(ctx, x + 1, y, 1, 1, '#ffffff');
+    px(ctx, x + 4, y, 2, 3, eyeColor);
+    px(ctx, x + 5, y, 1, 1, '#ffffff');
+  }
 }
 
 function drawAuraRing(
@@ -162,8 +211,10 @@ function drawAuraRing(
 }
 
 /**
- * Draw the player hero (Cao Cao, Liu Bei, or Sun Jian) with Q-version chibi proportions,
- * tier upgrades (Lv.1 base, Lv.2 heavy mecha armor, Lv.3 beam wings), and attack arcs.
+ * Draw the player hero (Cao Cao, Liu Bei, or Sun Jian) with bold 16-bit SNES outlined chibi proportions:
+ * - Lv.1: ~18–20px wide × 22px tall chibi
+ * - Lv.2: ~22×28px heavy mecha armor (shoulder pauldrons, leg thrusters, glowing chest core)
+ * - Lv.3: ~24×30px beam wing form (glowing energy wings + glowing beam weapon)
  */
 export function drawHeroSprite(
   ctx: CanvasRenderingContext2D,
@@ -182,166 +233,312 @@ export function drawHeroSprite(
   const cx = Math.round(screenX + w / 2);
   const bottomY = Math.round(screenY + h);
   const moving = Math.abs(hero.body.vx) > 6 && hero.body.grounded;
-  const stride = moving ? ((Math.floor(frameTick / 5) % 2) === 0 ? 1 : -1) : 0;
-  const bob = moving ? (Math.floor(frameTick / 5) % 2) : 0;
+  const animPhase = Math.floor(frameTick / 5) % 2;
+  const stride = moving ? (animPhase === 0 ? 2 : -2) : 0;
+  const bob = moving ? animPhase : 0;
   const isLv2 = hero.tier >= 2;
   const isLv3 = hero.tier >= 3;
 
   ctx.save();
-  // Invulnerability blink keeps hero legible while indicating grace frames
   if (hero.invulnTimer > 0 && Math.floor(frameTick / 3) % 2 === 0) {
     ctx.globalAlpha = 0.52;
   }
 
+  // Ground anchor at bottom-center of physics hitbox
   ctx.translate(cx, bottomY);
   ctx.scale(hero.body.facing, 1);
 
-  // Lv.3 Beam Wings drawn behind the torso
+  // Subtle drop shadow directly under boots
+  ctx.save();
+  ctx.globalAlpha *= 0.3;
+  px(ctx, -7, -1, 14, 2, INK);
+  ctx.restore();
+
+  // Lv.3 Energy Wings drawn behind body
   if (isLv3) {
     const wingFlutter = Math.floor(frameTick / 4) % 2;
-    const wy = -h + 7 - wingFlutter;
-    // Left rear beam wing
-    px(ctx, -15, wy - 2, 10, 3, '#3ce3ff');
-    px(ctx, -18, wy + 1, 11, 2, '#9bf5ff');
-    px(ctx, -12, wy + 3, 7, 2, pal.accent);
-    // Right/upper wing fin
-    px(ctx, -13, wy - 5, 8, 2, '#ffffff');
-    px(ctx, -7, wy - 1, 4, 6, '#3ce3ff');
-    // Subtle wing energy plume
-    ctx.fillStyle = '#3ce3ff';
+    const wy = -21 + bob - wingFlutter;
+    const wingOuter =
+      hero.leaderId === 'sunjian'
+        ? '#ff5a1f'
+        : hero.leaderId === 'caocao'
+          ? '#a855f7'
+          : '#3ce3ff';
+    const wingInner =
+      hero.leaderId === 'sunjian'
+        ? '#ffe066'
+        : hero.leaderId === 'caocao'
+          ? '#e9d5ff'
+          : '#c8faff';
+
+    // Crisp wing energy plume
+    ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.moveTo(-4, wy);
-    ctx.lineTo(-19, wy - 4 + wingFlutter);
-    ctx.lineTo(-15, wy + 5);
+    ctx.moveTo(-4, wy + 2);
+    ctx.lineTo(-20, wy - 7 + wingFlutter);
+    ctx.lineTo(-16, wy + 8);
     ctx.closePath();
     ctx.fill();
+
+    ctx.fillStyle = wingOuter;
+    ctx.beginPath();
+    ctx.moveTo(-5, wy + 2);
+    ctx.lineTo(-19, wy - 6 + wingFlutter);
+    ctx.lineTo(-15, wy + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    px(ctx, -17, wy - 2, 11, 3, wingOuter);
+    px(ctx, -15, wy + 1, 9, 2, wingInner);
+    px(ctx, -13, wy - 4, 8, 2, '#ffffff');
+    px(ctx, -8, wy + 3, 5, 3, pal.accent);
   }
 
-  // Feet / mecha greaves
-  px(ctx, -5 + stride, -3, 4, 3, pal.outline);
-  px(ctx, 1 - stride, -3, 4, 3, pal.outline);
-  px(ctx, -4 + stride, -2, 3, 1, pal.accent);
-  px(ctx, 2 - stride, -2, 3, 1, pal.accent);
+  // Flowing cloak behind Cao Cao
+  if (hero.leaderId === 'caocao') {
+    const cloakH = isLv2 ? 12 : 8;
+    const cloakY = (isLv2 ? -15 : -10) + bob;
+    const sway = moving ? animPhase : 0;
+    px(ctx, -9 - sway, cloakY, 5, cloakH, INK);
+    px(ctx, -8 - sway, cloakY + 1, 4, cloakH - 2, pal.primary);
+    px(ctx, -8 - sway, cloakY + cloakH - 2, 4, 1, pal.accent);
+  }
+
+  // Animated walking boots / Lv.2+ thruster greaves
+  const bootW = isLv2 ? 6 : 5;
+  const bootH = isLv2 ? 5 : 4;
+  // Back boot
+  outlinedBox(ctx, -6 + stride, -bootH, bootW, bootH, isLv2 ? pal.secondary : '#4a2e1f', isLv2 ? '#7b5ca8' : '#785038');
+  px(ctx, -5 + stride, -2, bootW - 2, 1, pal.accent);
+  // Front boot
+  outlinedBox(ctx, 1 - stride, -bootH, bootW, bootH, isLv2 ? pal.secondary : '#4a2e1f', isLv2 ? '#7b5ca8' : '#785038');
+  px(ctx, 2 - stride, -2, bootW - 2, 1, pal.accent);
 
   if (isLv2) {
-    // Tall Lv.2 / Lv.3 Heavy Mecha Torso (h = 22)
-    const torsoY = -12 + bob;
-    px(ctx, -5, torsoY, 10, 9, pal.outline);
-    px(ctx, -4, torsoY + 1, 8, 7, pal.primary);
-    px(ctx, -2, torsoY + 2, 4, 4, pal.secondary);
-    // Heavy shoulder pauldrons
-    px(ctx, -7, torsoY - 1, 3, 4, pal.secondary);
-    px(ctx, -6, torsoY, 2, 2, pal.accent);
-    px(ctx, 4, torsoY - 1, 3, 4, pal.secondary);
-    px(ctx, 4, torsoY, 2, 2, pal.accent);
-    // Chest reactor core
-    px(ctx, -1, torsoY + 3, 2, 2, isLv3 ? '#3ce3ff' : pal.accent);
-  } else {
-    // Compact Lv.1 Chibi Torso (h = 14)
-    const torsoY = -7 + bob;
-    px(ctx, -4, torsoY, 8, 5, pal.outline);
-    px(ctx, -3, torsoY + 1, 6, 3, pal.primary);
-    px(ctx, -2, torsoY + 1, 4, 2, pal.secondary);
-    px(ctx, -1, torsoY + 2, 2, 1, pal.accent);
+    // Leg thruster vents for Lv.2 / Lv.3
+    px(ctx, -6 + stride, -3, 2, 2, isLv3 ? '#3ce3ff' : '#ff9f43');
+    px(ctx, 5 - stride, -3, 2, 2, isLv3 ? '#3ce3ff' : '#ff9f43');
   }
 
-  // Leader-specific chest / belt details
-  if (hero.leaderId === 'sunjian') {
-    const beltY = isLv2 ? -5 + bob : -4 + bob;
-    // Tiger-stripe chest accent
-    px(ctx, -3, beltY - 3, 2, 1, '#1c120d');
-    px(ctx, 1, beltY - 2, 2, 1, '#1c120d');
-    // Furry bear-pelt shoulder collar
-    px(ctx, -5, beltY - 5, 10, 2, '#9e6232');
+  // Torso (Lv.1 chibi ~12×8, Lv.2+ heavy mecha ~16×11)
+  const torsoY = isLv2 ? -15 + bob : -10 + bob;
+  if (isLv2) {
+    // Heavy mecha armored torso
+    outlinedBox(ctx, -7, torsoY, 14, 11, pal.primary);
+    // Inner chest plate
+    px(ctx, -4, torsoY + 2, 8, 6, pal.secondary);
+    // Chest armor bevel highlight
+    px(ctx, -5, torsoY + 1, 10, 1, pal.accent);
+    // Glowing chest core
+    px(ctx, -2, torsoY + 3, 4, 4, INK);
+    px(ctx, -1, torsoY + 4, 2, 2, isLv3 ? '#3ce3ff' : pal.accent);
+    // Waist belt
+    px(ctx, -6, torsoY + 8, 12, 2, pal.secondary);
+    px(ctx, -2, torsoY + 8, 4, 2, pal.accent);
+    // Reinforced shoulder pauldrons
+    outlinedBox(ctx, -10, torsoY - 1, 5, 6, pal.secondary, pal.accent);
+    outlinedBox(ctx, 5, torsoY - 1, 5, 6, pal.secondary, pal.accent);
+    px(ctx, -9, torsoY + 2, 3, 2, pal.primary);
+    px(ctx, 6, torsoY + 2, 3, 2, pal.primary);
+  } else {
+    // Lv.1 chibi torso with crisp dark outline & 2-tone shading
+    outlinedBox(ctx, -6, torsoY, 12, 7, pal.primary);
+    // Arms / sleeves
+    px(ctx, -8, torsoY + 1, 3, 5, INK);
+    px(ctx, -7, torsoY + 2, 2, 3, pal.primary);
+    px(ctx, 5, torsoY + 1, 3, 5, INK);
+    px(ctx, 5, torsoY + 2, 2, 3, pal.primary);
+    // Hands
+    px(ctx, -7, torsoY + 5, 2, 1, pal.skin);
+    px(ctx, 5, torsoY + 5, 2, 1, pal.skin);
+    // Inner tunic & sash
+    px(ctx, -3, torsoY + 1, 6, 4, pal.secondary);
+    px(ctx, -5, torsoY + 5, 10, 1, pal.accent);
+    px(ctx, -1, torsoY + 4, 2, 2, pal.accent);
+  }
+
+  // Leader-specific torso details
+  if (hero.leaderId === 'liubei') {
+    // Emerald & ivory Han robes with crisp gold collar V & sash knot
+    px(ctx, -3, torsoY + 1, 6, 3, '#eef4ec');
+    px(ctx, -1, torsoY + 2, 2, 2, pal.primary);
+    px(ctx, -5, torsoY + 4, 10, 1, '#f5d24e');
+    px(ctx, 0, torsoY + 4, 2, 2, '#d99e18');
+  } else if (hero.leaderId === 'sunjian') {
+    // Bold orange-and-black tiger-stripe chest vest
+    px(ctx, -5, torsoY + 1, 10, isLv2 ? 7 : 4, '#f07818');
+    px(ctx, -4, torsoY + 1, 2, 1, INK);
+    px(ctx, 1, torsoY + 2, 3, 1, INK);
+    px(ctx, -3, torsoY + 3, 2, 1, INK);
+    if (isLv2) {
+      px(ctx, 2, torsoY + 4, 3, 1, INK);
+      px(ctx, -4, torsoY + 5, 2, 1, INK);
+    }
+    // Brown furry bear-pelt collar sash across shoulders
+    px(ctx, -7, torsoY - 1, 14, 3, INK);
+    px(ctx, -6, torsoY, 12, 2, '#8a4c20');
+    px(ctx, -5, torsoY, 3, 1, '#b5723c');
+    px(ctx, 1, torsoY, 4, 1, '#b5723c');
     // Golden bear-head belt buckle
-    px(ctx, -2, beltY, 4, 2, pal.accent);
-    px(ctx, -1, beltY, 2, 1, '#fff3b0');
+    const beltY = isLv2 ? torsoY + 8 : torsoY + 4;
+    px(ctx, -3, beltY - 1, 6, 4, INK);
+    px(ctx, -2, beltY, 4, 2, '#f5bc2e');
+    px(ctx, -2, beltY, 1, 1, '#fff6b3');
+    px(ctx, 1, beltY, 1, 1, '#fff6b3');
   } else if (hero.leaderId === 'caocao') {
-    // Sweeping purple cape flap behind
-    px(ctx, -6, (isLv2 ? -11 : -7) + bob, 2, isLv2 ? 8 : 5, pal.primary);
+    // Regal violet breastplate with gold trim
+    px(ctx, -4, torsoY + 1, 8, 2, '#8b4ed9');
+    px(ctx, -1, torsoY + 1, 2, 4, pal.accent);
+    // Side Heaven-Reliant Sword at rest
+    if (hero.attackTimer <= 0) {
+      px(ctx, 6, torsoY - 2, 2, 10, INK);
+      px(ctx, 7, torsoY - 1, 1, 7, isLv3 ? '#3ce3ff' : '#dce7f5');
+      px(ctx, 5, torsoY + 5, 4, 1, pal.accent);
+    }
   }
 
-  // Chibi oversized head (2-head-tall proportions)
-  const headY = isLv2 ? -21 + bob : -14 + bob;
-  px(ctx, -5, headY, 10, 8, pal.outline);
-  px(ctx, -4, headY + 1, 8, 6, pal.skin);
+  // Sun Jian curved Guding Dao held at rest
+  if (hero.leaderId === 'sunjian' && hero.attackTimer <= 0) {
+    const bladeY = torsoY - 5;
+    px(ctx, 7, bladeY, 3, 11, INK);
+    px(ctx, 8, bladeY + 1, 2, 8, isLv3 ? '#ff9933' : '#e2ebf5');
+    px(ctx, 9, bladeY + 1, 1, 4, '#ffffff');
+    px(ctx, 6, bladeY + 9, 4, 2, '#f5bc2e');
+  }
 
-  // Expressive anime mecha eyes
-  px(ctx, 0, headY + 3, 2, 2, pal.outline);
-  px(ctx, 1, headY + 3, 1, 1, '#ffffff');
-  px(ctx, 3, headY + 3, 1, 2, pal.outline);
+  // Oversized Super Mario World / SD chibi head (~14×11px outlined)
+  const headY = isLv2 ? -25 + bob : -20 + bob;
+  outlinedBox(ctx, -7, headY, 14, 11, pal.skin, '#ffe7cf');
+  // Subtle jaw / cheek blush shading
+  px(ctx, -5, headY + 7, 2, 1, '#eba18a');
+  px(ctx, 3, headY + 7, 2, 1, '#eba18a');
+  // Small mouth
+  px(ctx, 1, headY + 8, 2, 1, '#9e5c4a');
 
-  // Distinct headgear per leader
-  if (hero.leaderId === 'caocao') {
-    // Horned purple war crown with gold crest
-    px(ctx, -5, headY - 1, 10, 3, pal.primary);
-    px(ctx, -2, headY - 3, 4, 2, pal.accent);
-    px(ctx, -5, headY - 2, 2, 2, pal.accent);
-    px(ctx, 3, headY - 2, 2, 2, pal.accent);
-  } else if (hero.leaderId === 'liubei') {
-    // Emerald & gold hairband + iconic oversized drooping earlobes!
-    px(ctx, -5, headY - 1, 10, 3, pal.primary);
-    px(ctx, -1, headY - 2, 2, 2, pal.accent);
-    // Oversized hanging earlobes
-    px(ctx, -6, headY + 3, 2, 5, pal.skin);
-    px(ctx, -6, headY + 7, 2, 1, pal.accent);
-    px(ctx, 4, headY + 3, 2, 5, pal.skin);
-    px(ctx, 4, headY + 7, 2, 1, pal.accent);
+  // Expressive anime chibi eyes with white specular highlights
+  drawChibiEyes(ctx, -2, headY + 4, INK);
+
+  // Distinct iconic headgear & silhouettes per leader
+  if (hero.leaderId === 'liubei') {
+    // Dark hair & topknot
+    px(ctx, -7, headY - 2, 14, 5, INK);
+    px(ctx, -6, headY - 1, 12, 3, '#2d2638');
+    px(ctx, -3, headY - 5, 6, 4, INK);
+    px(ctx, -2, headY - 4, 4, 2, '#3c324d');
+    // Emerald headband with gold jewel
+    px(ctx, -6, headY + 1, 12, 2, pal.primary);
+    px(ctx, -2, headY, 4, 3, pal.accent);
+    px(ctx, -1, headY + 1, 2, 1, '#fff8c4');
+    // Determined brows
+    px(ctx, -3, headY + 3, 3, 1, INK);
+    px(ctx, 2, headY + 3, 3, 1, INK);
+    // HUGE iconic dangling pink earlobes (3×7px hanging below ears on both sides!)
+    // Left huge earlobe
+    px(ctx, -10, headY + 3, 4, 8, INK);
+    px(ctx, -9, headY + 4, 2, 6, '#f7b2a8');
+    px(ctx, -9, headY + 4, 1, 2, '#ffd6cf');
+    px(ctx, -9, headY + 9, 2, 1, '#e88b82');
+    // Right huge earlobe
+    px(ctx, 6, headY + 3, 4, 8, INK);
+    px(ctx, 7, headY + 4, 2, 6, '#f7b2a8');
+    px(ctx, 7, headY + 4, 1, 2, '#ffd6cf');
+    px(ctx, 7, headY + 9, 2, 1, '#e88b82');
+  } else if (hero.leaderId === 'caocao') {
+    // Purple-gold imperial crown with side gold horns & tassels
+    px(ctx, -7, headY - 3, 14, 5, INK);
+    px(ctx, -6, headY - 2, 12, 3, pal.primary);
+    px(ctx, -3, headY - 5, 6, 3, INK);
+    px(ctx, -2, headY - 4, 4, 2, pal.accent);
+    px(ctx, -8, headY - 3, 2, 4, pal.accent);
+    px(ctx, 6, headY - 3, 2, 4, pal.accent);
+    // Gold hanging crown tassels
+    px(ctx, -8, headY + 2, 1, 3, pal.accent);
+    px(ctx, 7, headY + 2, 1, 3, pal.accent);
+    // Sharp eyes & neat beard
+    px(ctx, -3, headY + 3, 3, 1, INK);
+    px(ctx, 2, headY + 3, 3, 1, INK);
+    px(ctx, -1, headY + 9, 5, 2, INK);
+    px(ctx, 0, headY + 9, 3, 1, '#31263d');
   } else {
-    // Sun Jian: bold red headscarf with trailing back knot + tiger forehead band
-    px(ctx, -5, headY - 1, 10, 3, '#d92626');
-    px(ctx, -7, headY + 1, 2, 2, '#d92626');
-    px(ctx, -8, headY + 3, 2, 1, '#ff6b4a');
-    px(ctx, -1, headY, 2, 1, pal.accent);
+    // Sun Jian: bright crimson red headscarf with trailing ribbons + gold tiger band
+    px(ctx, -7, headY - 3, 14, 5, INK);
+    px(ctx, -6, headY - 2, 12, 3, '#e02424');
+    px(ctx, -5, headY - 2, 8, 1, '#ff6452');
+    // Gold tiger forehead band
+    px(ctx, -2, headY - 1, 4, 2, '#f5bc2e');
+    // Trailing red headscarf ribbons behind head
+    const ribSway = moving ? animPhase : 0;
+    px(ctx, -11, headY + 1 + ribSway, 5, 3, INK);
+    px(ctx, -10, headY + 2 + ribSway, 4, 1, '#e02424');
+    px(ctx, -13, headY + 3 + ribSway, 4, 2, '#ff6452');
+    // Fierce brows & chin beard stubble
+    px(ctx, -3, headY + 3, 3, 1, INK);
+    px(ctx, 2, headY + 3, 3, 1, INK);
+    px(ctx, -1, headY + 9, 4, 1, '#4a2614');
   }
 
-  // Active attack visual arcs
+  // Active attack visual arcs & signature weapons
   if (hero.attackTimer > 0) {
     if (hero.leaderId === 'liubei') {
-      // Golden spinning earlobe whip arc!
-      const whipY = headY + 4;
-      ctx.strokeStyle = pal.accent;
-      ctx.lineWidth = 2;
+      // Sweeping bright golden-yellow earlobe whip arc extending forward!
+      const whipY = headY + 6;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(4, whipY);
-      ctx.quadraticCurveTo(15, whipY - 8, 22, whipY + 1);
+      ctx.moveTo(6, whipY);
+      ctx.quadraticCurveTo(17, whipY - 9, 25, whipY + 1);
       ctx.stroke();
 
-      ctx.strokeStyle = '#fff5b8';
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, whipY);
+      ctx.quadraticCurveTo(17, whipY - 9, 25, whipY + 1);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fff9c4';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(5, whipY);
-      ctx.quadraticCurveTo(14, whipY - 5, 20, whipY + 1);
+      ctx.moveTo(7, whipY);
+      ctx.quadraticCurveTo(16, whipY - 6, 23, whipY + 1);
       ctx.stroke();
 
-      px(ctx, 18, whipY - 1, 4, 3, '#ffd94a');
-      px(ctx, 21, whipY, 2, 2, '#ffffff');
+      px(ctx, 21, whipY - 1, 5, 4, INK);
+      px(ctx, 22, whipY, 3, 2, '#ffd94a');
+      px(ctx, 24, whipY, 2, 1, '#ffffff');
     } else {
-      // Crisp sword slash arc for Cao Cao & Sun Jian
-      const slashColor = hero.leaderId === 'caocao' ? '#c87aff' : '#ff9933';
-      const bladeY = isLv2 ? -11 + bob : -6 + bob;
-      ctx.strokeStyle = slashColor;
+      // Crisp energy sword slash arc for Cao Cao & Sun Jian
+      const slashColor = hero.leaderId === 'caocao' ? '#c87aff' : '#ff7b29';
+      const bladeY = torsoY + 3;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(5, bladeY, 12, -Math.PI * 0.48, Math.PI * 0.36);
+      ctx.stroke();
+
+      ctx.strokeStyle = isLv3 ? '#3ce3ff' : slashColor;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(4, bladeY, 10, -Math.PI * 0.45, Math.PI * 0.35);
+      ctx.arc(5, bladeY, 12, -Math.PI * 0.48, Math.PI * 0.36);
       ctx.stroke();
-      px(ctx, 10, bladeY - 4, 3, 2, '#ffffff');
-      px(ctx, 12, bladeY - 1, 3, 2, pal.accent);
+
+      px(ctx, 12, bladeY - 5, 4, 2, '#ffffff');
+      px(ctx, 14, bladeY - 1, 4, 2, pal.accent);
     }
   }
 
   ctx.restore();
 
-  // Secret artifact overlays (subtle visual feedback)
+  // Secret artifact overlays
   if (hero.imperialShield) {
-    drawAuraRing(ctx, cx, bottomY - h / 2, w / 2 + 4, h / 2 + 3, '#ffe169', 0.45);
+    drawAuraRing(ctx, cx, bottomY - h / 2, w / 2 + 5, h / 2 + 4, '#ffe169', 0.48);
   }
   if (hero.sevenStarBoost && Math.floor(frameTick / 8) % 2 === 0) {
-    px(ctx, cx + w / 2 + 1, bottomY - h + 1, 2, 2, '#3ce3ff');
+    px(ctx, cx + w / 2 + 2, bottomY - h, 2, 2, '#3ce3ff');
   }
 }
 
-/** Draw one of the 6 following Three Kingdoms companions with signature weaponry. */
+/** Draw one of the 6 following Three Kingdoms companions with crisp #14101c outlines & signature weaponry. */
 export function drawCompanionSprite(
   ctx: CanvasRenderingContext2D,
   unit: Readonly<CompanionUnit>,
@@ -356,80 +553,151 @@ export function drawCompanionSprite(
   const pal = CHARACTER_PALETTES[unit.id];
   const cx = Math.round(screenX + unit.w / 2);
   const bottomY = Math.round(screenY + unit.h);
-  const bob = (Math.floor((frameTick + unit.slot * 7) / 8) % 2) === 0 ? 0 : -1;
+  const animPhase = Math.floor((frameTick + unit.slot * 7) / 7) % 2;
+  const bob = animPhase === 0 ? 0 : -1;
+  const stride = animPhase === 0 ? 1 : -1;
 
   ctx.save();
   ctx.translate(cx, bottomY);
   ctx.scale(unit.facing, 1);
 
-  // Compact feet & chibi torso
-  px(ctx, -4, -2, 3, 2, pal.outline);
-  px(ctx, 1, -2, 3, 2, pal.outline);
-  px(ctx, -4, -7 + bob, 8, 5, pal.outline);
-  px(ctx, -3, -6 + bob, 6, 3, pal.primary);
-  px(ctx, -2, -5 + bob, 4, 2, pal.secondary);
+  // Subtle drop shadow
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  px(ctx, -6, -1, 12, 2, INK);
+  ctx.restore();
 
-  // Head
-  px(ctx, -5, -14 + bob, 10, 7, pal.outline);
-  px(ctx, -4, -13 + bob, 8, 5, pal.skin);
-  // Eyes
-  px(ctx, 0, -11 + bob, 2, 1, pal.outline);
-  px(ctx, 3, -11 + bob, 1, 1, pal.outline);
+  // Animated walking boots
+  outlinedBox(ctx, -5 + stride, -3, 4, 3, '#2d2638');
+  outlinedBox(ctx, 1 - stride, -3, 4, 3, '#2d2638');
 
-  // Distinct companion details & signature weapons
+  // Chibi armored torso
+  const torsoY = -9 + bob;
+  outlinedBox(ctx, -6, torsoY, 12, 7, pal.primary);
+  px(ctx, -3, torsoY + 1, 6, 4, pal.secondary);
+  px(ctx, -5, torsoY + 4, 10, 1, pal.accent);
+
+  // Oversized chibi head
+  const headY = -19 + bob;
+  outlinedBox(ctx, -6, headY, 12, 10, pal.skin, unit.id === 'guanyu' ? '#f26b66' : '#ffe7cf');
+  drawChibiEyes(ctx, -1, headY + 4, INK, unit.id === 'zhangfei');
+
+  // Distinct companion headgear, facial hair, and signature weapons
   switch (unit.id) {
     case 'guanyu':
-      // Green hood, long black beard, Green Dragon Crescent Blade
-      px(ctx, -5, -15 + bob, 10, 3, pal.primary);
-      px(ctx, 0, -8 + bob, 3, 5, '#17171d'); // Long flowing beard
-      px(ctx, 5, -13 + bob, 2, 11, '#5e3c1b'); // Blade shaft
-      px(ctx, 5, -15 + bob, 4, 4, '#3ce3a8'); // Crescent blade glow
-      px(ctx, 6, -14 + bob, 2, 2, '#ffffff');
+      // Green dragon cap with gold trim & gold pauldrons
+      px(ctx, -7, headY - 2, 14, 5, INK);
+      px(ctx, -6, headY - 1, 12, 3, pal.primary);
+      px(ctx, -2, headY - 2, 4, 2, pal.accent);
+      // Gold shoulder pauldrons
+      px(ctx, -7, torsoY, 3, 3, pal.accent);
+      px(ctx, 4, torsoY, 3, 3, pal.accent);
+      // Dark phoenix brows
+      px(ctx, -3, headY + 3, 3, 1, INK);
+      px(ctx, 2, headY + 3, 3, 1, INK);
+      // Iconic long flowing black beard
+      px(ctx, -1, headY + 8, 5, 7, INK);
+      px(ctx, 0, headY + 8, 3, 6, '#1f1d2b');
+      // Tall glowing Green Dragon Crescent Blade
+      px(ctx, 7, -21 + bob, 2, 19, INK);
+      px(ctx, 7, -19 + bob, 1, 16, '#8a5a2b');
+      px(ctx, 6, -24 + bob, 6, 6, INK);
+      px(ctx, 7, -23 + bob, 4, 4, '#3ce3a8');
+      px(ctx, 8, -22 + bob, 2, 2, '#ffffff');
       break;
+
     case 'zhangfei':
-      // Black/red headband, wild spiky beard, flame-tipped serpent spear
-      px(ctx, -5, -15 + bob, 10, 2, '#d92626');
-      px(ctx, -2, -8 + bob, 6, 3, '#17171d');
-      px(ctx, 5, -10 + bob, 7, 1, '#5e3c1b');
-      px(ctx, 11, -12 + bob, 3, 4, pal.accent);
-      px(ctx, 13, -11 + bob, 2, 2, '#fff07c');
+      // Spiky wild black hair
+      px(ctx, -7, headY - 4, 14, 6, INK);
+      px(ctx, -6, headY - 3, 3, 2, '#2d2d3d');
+      px(ctx, -2, headY - 4, 4, 2, '#2d2d3d');
+      px(ctx, 3, headY - 3, 3, 2, '#2d2d3d');
+      // Dual shoulder thrusters
+      outlinedBox(ctx, -8, torsoY - 1, 3, 5, '#464a59', pal.accent);
+      outlinedBox(ctx, 5, torsoY - 1, 3, 5, '#464a59', pal.accent);
+      // Bristling black tiger beard
+      px(ctx, -3, headY + 7, 8, 4, INK);
+      px(ctx, -2, headY + 8, 6, 2, '#252630');
+      // Flaming Serpent Spear
+      px(ctx, 6, -12 + bob, 8, 2, INK);
+      px(ctx, 6, -11 + bob, 7, 1, '#a06a38');
+      px(ctx, 12, -14 + bob, 5, 5, INK);
+      px(ctx, 13, -13 + bob, 3, 3, pal.accent);
+      px(ctx, 14, -12 + bob, 2, 1, '#fff699');
       break;
+
     case 'xiahoudun':
-      // Dark navy helm, eyepatch, crimson arrow/eyeball glint
-      px(ctx, -5, -15 + bob, 10, 3, pal.primary);
-      px(ctx, -1, -12 + bob, 3, 2, '#111116'); // Eyepatch
-      px(ctx, 3, -12 + bob, 2, 2, pal.accent); // Pierced eyeball glow
-      px(ctx, 5, -9 + bob, 5, 2, '#8b9bb4'); // Broad blade
+      // Spiky dark hair & navy armor helm band
+      px(ctx, -7, headY - 3, 14, 5, INK);
+      px(ctx, -6, headY - 2, 12, 3, pal.primary);
+      px(ctx, -3, headY - 4, 4, 2, pal.secondary);
+      // Wooden arrow sticking out near left eye!
+      px(ctx, -9, headY + 3, 7, 2, '#7c4c24');
+      px(ctx, -10, headY + 2, 2, 4, '#dfe7f0'); // fletching
+      px(ctx, -2, headY + 3, 3, 2, INK); // eyepatch scar
+      // Glowing cyan energy arrow skewering a cute stylized cartoon eyeball raised in hand!
+      px(ctx, 7, -19 + bob, 2, 12, '#3ce3ff');
+      px(ctx, 5, -21 + bob, 6, 6, INK);
+      px(ctx, 6, -20 + bob, 4, 4, '#ffffff');
+      px(ctx, 7, -19 + bob, 2, 2, INK);
+      px(ctx, 7, -19 + bob, 1, 1, '#ff6b6b');
       break;
+
     case 'xiahouyuan':
-      // Silver scout helmet, glowing cyan visor & beam bow
-      px(ctx, -5, -15 + bob, 10, 3, pal.primary);
-      px(ctx, -1, -12 + bob, 5, 2, pal.accent);
-      px(ctx, 5, -11 + bob, 2, 7, pal.secondary);
-      px(ctx, 6, -9 + bob, 4, 1, pal.accent);
+      // Silver-navy light armor helmet + glowing cyan visor
+      px(ctx, -7, headY - 2, 14, 5, INK);
+      px(ctx, -6, headY - 1, 12, 3, pal.primary);
+      px(ctx, -2, headY + 3, 7, 3, INK);
+      px(ctx, -1, headY + 4, 5, 1, pal.accent);
+      // Cyan leg thrusters
+      px(ctx, -6 + stride, -2, 2, 2, '#3ce3ff');
+      px(ctx, 4 - stride, -2, 2, 2, '#3ce3ff');
+      // Glowing energy compound bow
+      px(ctx, 6, -15 + bob, 3, 11, INK);
+      px(ctx, 7, -14 + bob, 2, 9, pal.secondary);
+      px(ctx, 8, -13 + bob, 1, 7, pal.accent);
+      px(ctx, 6, -10 + bob, 7, 2, '#c8faff');
       break;
+
     case 'chengpu':
-      // Crimson-bronze helmet, long silver-white beard, electric spear
-      px(ctx, -5, -15 + bob, 10, 3, pal.primary);
-      px(ctx, -1, -15 + bob, 2, 1, pal.secondary);
-      px(ctx, 0, -9 + bob, 4, 4, pal.accent); // White beard
-      px(ctx, 5, -9 + bob, 6, 1, pal.secondary);
-      px(ctx, 10, -11 + bob, 3, 4, '#56e3ff'); // Electric tip
+      // Silver-white hair bun & crimson-bronze helmet
+      px(ctx, -7, headY - 2, 14, 5, INK);
+      px(ctx, -6, headY - 1, 12, 3, pal.primary);
+      px(ctx, -3, headY - 4, 6, 3, INK);
+      px(ctx, -2, headY - 3, 4, 2, pal.accent); // white bun
+      // Flowing silver-white beard
+      px(ctx, -1, headY + 7, 6, 5, INK);
+      px(ctx, 0, headY + 8, 4, 3, pal.accent);
+      // Electric Iron-Spine Serpent Spear
+      px(ctx, 6, -12 + bob, 7, 2, INK);
+      px(ctx, 6, -11 + bob, 6, 1, pal.secondary);
+      px(ctx, 11, -14 + bob, 5, 5, INK);
+      px(ctx, 12, -13 + bob, 3, 3, '#56e3ff');
+      px(ctx, 13, -12 + bob, 1, 1, '#ffffff');
       break;
+
     case 'huanggai':
-      // Dark iron bandana, rigid straight segmented golden steel whip
-      px(ctx, -5, -15 + bob, 10, 2, pal.secondary);
-      px(ctx, 5, -7 + bob, 2, 2, pal.accent);
-      px(ctx, 8, -7 + bob, 2, 2, pal.accent);
-      px(ctx, 11, -7 + bob, 2, 2, pal.accent);
-      px(ctx, 14, -7 + bob, 2, 2, '#fff5a8');
+      // Grey-haired veteran bandana & thick grey beard
+      px(ctx, -7, headY - 2, 14, 4, INK);
+      px(ctx, -6, headY - 1, 12, 2, pal.secondary);
+      px(ctx, -2, headY + 7, 6, 4, INK);
+      px(ctx, -1, headY + 8, 4, 2, '#c5ccd6');
+      // Dark-iron gauntlets
+      px(ctx, 5, torsoY + 1, 3, 4, INK);
+      px(ctx, 5, torsoY + 2, 2, 2, '#697387');
+      // Long straight rigid segmented golden steel whip!
+      px(ctx, 7, -8 + bob, 14, 4, INK);
+      px(ctx, 7, -7 + bob, 3, 2, pal.accent);
+      px(ctx, 11, -7 + bob, 3, 2, pal.accent);
+      px(ctx, 15, -7 + bob, 3, 2, pal.accent);
+      px(ctx, 19, -7 + bob, 2, 2, '#fff5a8');
       break;
   }
 
   ctx.restore();
 }
 
-/** Draw any of the 3 enemy archetypes including Xiliang shield shell states. */
+/** Draw any of the 3 enemy archetypes with crisp #14101c outlines & expressive faces. */
 export function drawEnemySprite(
   ctx: CanvasRenderingContext2D,
   enemy: Readonly<EnemyEntity>,
@@ -443,76 +711,81 @@ export function drawEnemySprite(
 
   const cx = Math.round(screenX + enemy.w / 2);
   const bottomY = Math.round(screenY + enemy.h);
-  const step = Math.floor(frameTick / 8) % 2;
+  const step = Math.floor(frameTick / 7) % 2;
 
   ctx.save();
   ctx.translate(cx, bottomY);
   ctx.scale(enemy.facing, 1);
 
   if (enemy.kind === 'yellow_turban') {
-    // Classic walking minion with iconic yellow headscarf
-    px(ctx, -5 + step, -3, 4, 3, '#3b2416');
-    px(ctx, 1 - step, -3, 4, 3, '#3b2416');
-    px(ctx, -6, -10, 12, 7, '#261a12');
-    px(ctx, -5, -9, 10, 5, '#c98838');
-    // Angry eyes
-    px(ctx, 0, -7, 2, 2, '#14100d');
-    px(ctx, 3, -7, 2, 2, '#14100d');
-    // Yellow turban headscarf + knot
-    px(ctx, -6, -14, 12, 4, '#f5d142');
-    px(ctx, -7, -12, 2, 2, '#d4a61e');
-    px(ctx, -2, -13, 4, 2, '#ffe97d');
+    // Classic Super Mario Goomba-meets-grunt silhouette with iconic yellow headband
+    outlinedBox(ctx, -6 + step, -3, 5, 3, '#4f2f1a');
+    outlinedBox(ctx, 1 - step, -3, 5, 3, '#4f2f1a');
+    // Armored tan body/head
+    outlinedBox(ctx, -7, -12, 14, 10, '#cf8e3c', '#f0b860');
+    // Angry eyebrows & expressive eyes
+    px(ctx, -3, -9, 3, 1, INK);
+    px(ctx, 2, -9, 3, 1, INK);
+    drawChibiEyes(ctx, -2, -8, INK);
+    // Bright yellow turban headband with side knot
+    px(ctx, -8, -15, 16, 5, INK);
+    px(ctx, -7, -14, 14, 3, '#f7d436');
+    px(ctx, -6, -14, 10, 1, '#fff08a');
+    px(ctx, -9, -13, 3, 3, '#d9a416');
   } else if (enemy.kind === 'xiliang_shield') {
     if (enemy.state === 'shell_idle' || enemy.state === 'shell_sliding') {
       const spin = enemy.state === 'shell_sliding' ? (Math.floor(frameTick / 2) % 2) : 0;
-      // Compact armored iron shield shell
-      px(ctx, -7, -11, 14, 10, '#17191f');
-      px(ctx, -6, -10, 12, 8, '#535c6e');
-      px(ctx, -4 + spin, -8, 8, 4, '#929eb3');
-      px(ctx, -5, -5, 10, 2, enemy.state === 'shell_sliding' ? '#ff6b4a' : '#d43f3a');
+      // Tucked domed armored red-iron shell with crisp spikes
+      outlinedBox(ctx, -8, -12, 16, 11, '#4c5669', '#8a97b0');
+      px(ctx, -6 + spin, -9, 12, 4, '#b82936');
+      px(ctx, -4 + spin, -8, 8, 2, enemy.state === 'shell_sliding' ? '#ff914d' : '#ff5252');
       // Shell spikes
-      px(ctx, -6, -12, 2, 2, '#d9e0ec');
-      px(ctx, 4, -12, 2, 2, '#d9e0ec');
+      px(ctx, -7, -14, 3, 3, INK);
+      px(ctx, -6, -13, 1, 2, '#e2e9f2');
+      px(ctx, 4, -14, 3, 3, INK);
+      px(ctx, 5, -13, 1, 2, '#e2e9f2');
       if (enemy.state === 'shell_sliding') {
-        px(ctx, -11, -7, 4, 1, '#fff2b2');
-        px(ctx, -10, -4, 3, 1, '#ff7b3b');
+        px(ctx, -13, -8, 5, 2, '#ffe88a');
+        px(ctx, -12, -5, 4, 1, '#ff6b35');
       }
     } else {
-      // Patrol armored soldier carrying heavy iron shield
-      px(ctx, -4 + step, -3, 3, 3, '#1b1d24');
-      px(ctx, 1 - step, -3, 3, 3, '#1b1d24');
-      px(ctx, -5, -11, 10, 8, '#262b36');
-      px(ctx, -4, -10, 8, 6, '#505a6e');
-      // Helmet & visor
-      px(ctx, -6, -18, 12, 7, '#1b1f29');
-      px(ctx, -5, -17, 10, 5, '#68738a');
-      px(ctx, -1, -14, 4, 2, '#ff4757');
-      // Heavy front iron shield
-      px(ctx, 2, -13, 5, 11, '#1b1f29');
-      px(ctx, 3, -12, 3, 9, '#9ba6ba');
-      px(ctx, 4, -8, 1, 2, '#d43f3a');
+      // Standing Xiliang red-iron shield trooper
+      outlinedBox(ctx, -5 + step, -3, 4, 3, '#222630');
+      outlinedBox(ctx, 1 - step, -3, 4, 3, '#222630');
+      outlinedBox(ctx, -6, -11, 12, 9, '#556075', '#8794ad');
+      // Helmet with crimson plume & glowing visor
+      outlinedBox(ctx, -7, -19, 14, 9, '#3e4657', '#737f99');
+      px(ctx, -2, -21, 4, 3, INK);
+      px(ctx, -1, -20, 2, 2, '#e0283c');
+      px(ctx, -2, -15, 7, 3, INK);
+      px(ctx, -1, -14, 5, 1, '#ff4757');
+      // Heavy front red-iron tower shield
+      outlinedBox(ctx, 2, -14, 6, 12, '#9eaabf', '#dce4f0');
+      px(ctx, 3, -10, 4, 5, '#c92a37');
+      px(ctx, 4, -9, 2, 2, '#ffd23f');
     }
   } else {
-    // jet_trooper: airborne armored trooper with pulsing flame jetpack
+    // jet_trooper: hovering armored trooper with glowing flame jetpack
     const hover = Math.round(Math.sin(frameTick * 0.2) * 1.5);
-    const flameLen = 3 + (Math.floor(frameTick / 3) % 3);
-    // Jetpack & flame
-    px(ctx, -7, -12 + hover, 3, 7, '#2d3545');
-    px(ctx, -7, -5 + hover, 3, flameLen, '#ff6a00');
-    px(ctx, -6, -5 + hover, 1, Math.max(1, flameLen - 1), '#ffe66d');
-    // Armored body
-    px(ctx, -4, -10 + hover, 8, 7, '#1a2233');
-    px(ctx, -3, -9 + hover, 6, 5, '#3b5178');
-    // Visor helmet
-    px(ctx, -5, -16 + hover, 10, 6, '#1a2233');
-    px(ctx, -4, -15 + hover, 8, 4, '#5e79a8');
-    px(ctx, 0, -14 + hover, 4, 2, '#3ce3ff');
+    const flameLen = 4 + (Math.floor(frameTick / 3) % 3);
+    // Flame pack
+    outlinedBox(ctx, -9, -14 + hover, 4, 8, '#30394a');
+    px(ctx, -8, -6 + hover, 3, flameLen, '#ff6a00');
+    px(ctx, -7, -6 + hover, 1, Math.max(1, flameLen - 1), '#fff07c');
+    // Body & boots
+    outlinedBox(ctx, -5, -11 + hover, 10, 8, '#3d5682', '#6e8ec4');
+    px(ctx, -4, -3 + hover, 3, 2, INK);
+    px(ctx, 1, -3 + hover, 3, 2, INK);
+    // Angled visor helmet
+    outlinedBox(ctx, -6, -18 + hover, 12, 8, '#4e6999', '#8aa9db');
+    px(ctx, -1, -15 + hover, 6, 3, INK);
+    px(ctx, 0, -14 + hover, 4, 1, '#3ce3ff');
   }
 
   ctx.restore();
 }
 
-/** Draw Hua Xiong, Lu Bu (twin pheasant feathers), or Dong Zhuo (Phase 2 glow & stun stars). */
+/** Draw Hua Xiong, Lu Bu (twin pheasant feathers), or Dong Zhuo (twin cannons, Phase 2 core & stun stars). */
 export function drawBossSprite(
   ctx: CanvasRenderingContext2D,
   boss: Readonly<BossState>,
@@ -535,81 +808,108 @@ export function drawBossSprite(
   ctx.scale(boss.facing, 1);
 
   if (boss.id === 'huaxiong') {
-    // Towering gunmetal heavy mecha warrior
-    px(ctx, -8, -4, 6, 4, pal.outline);
-    px(ctx, 2, -4, 6, 4, pal.outline);
-    px(ctx, -9, -15, 18, 12, pal.outline);
-    px(ctx, -8, -14, 16, 10, isHitFlash ? '#ffffff' : pal.primary);
-    px(ctx, -5, -12, 10, 6, pal.secondary);
-    px(ctx, -2, -11, 4, 4, pal.accent);
-    // Heavy shoulder plates
-    px(ctx, -11, -16, 4, 6, pal.secondary);
-    px(ctx, 7, -16, 4, 6, pal.secondary);
+    // Towering gunmetal/crimson heavy warlord
+    outlinedBox(ctx, -9, -5, 7, 5, pal.secondary);
+    outlinedBox(ctx, 2, -5, 7, 5, pal.secondary);
+    // Heavy armor torso
+    outlinedBox(ctx, -10, -17, 20, 13, isHitFlash ? '#ffffff' : pal.primary, '#7c869c');
+    px(ctx, -6, -14, 12, 7, pal.secondary);
+    px(ctx, -3, -12, 6, 4, pal.accent);
+    // Pauldrons
+    outlinedBox(ctx, -13, -18, 5, 7, pal.secondary, pal.accent);
+    outlinedBox(ctx, 8, -18, 5, 7, pal.secondary, pal.accent);
     // Helmet & crimson plume
-    px(ctx, -7, -24, 14, 9, pal.outline);
-    px(ctx, -6, -23, 12, 7, isHitFlash ? '#ffffff' : pal.primary);
-    px(ctx, -1, -22, 6, 2, pal.accent);
-    px(ctx, -4, -28, 3, 5, pal.accent);
-    // Broadsword
-    px(ctx, 9, -20, 4, 14, '#c7d3e0');
-    px(ctx, 10, -19, 2, 10, '#ffffff');
+    outlinedBox(ctx, -8, -26, 16, 10, isHitFlash ? '#ffffff' : pal.primary, '#7c869c');
+    px(ctx, -2, -24, 7, 3, INK);
+    px(ctx, -1, -23, 5, 1, pal.accent);
+    px(ctx, -5, -31, 4, 6, INK);
+    px(ctx, -4, -30, 2, 4, pal.accent);
+    // Heavy crimson-edged broadsword
+    outlinedBox(ctx, 10, -24, 5, 18, '#c7d3e0', '#ffffff');
+    px(ctx, 13, -23, 1, 15, pal.accent);
   } else if (boss.id === 'lubu') {
-    // Crimson/gold war god mecha with iconic twin long pheasant feathers!
-    px(ctx, -8, -4, 6, 4, pal.outline);
-    px(ctx, 2, -4, 6, 4, pal.outline);
-    // Flowing dark cape
-    px(ctx, -11, -16, 4, 13, pal.primary);
+    // Crimson/gold war-god mecha with twin super-long pheasant feathers (雙雉尾)!
+    outlinedBox(ctx, -9, -5, 7, 5, pal.secondary);
+    outlinedBox(ctx, 2, -5, 7, 5, pal.secondary);
+    // Flowing crimson cape
+    px(ctx, -13, -18, 5, 14, INK);
+    px(ctx, -12, -17, 4, 12, pal.primary);
     // Body armor
-    px(ctx, -8, -15, 16, 12, pal.outline);
-    px(ctx, -7, -14, 14, 10, isHitFlash ? '#ffffff' : pal.primary);
-    px(ctx, -4, -12, 8, 6, pal.secondary);
-    px(ctx, -2, -12, 4, 4, pal.accent);
+    outlinedBox(ctx, -9, -17, 18, 13, isHitFlash ? '#ffffff' : pal.primary, '#ff5964');
+    px(ctx, -5, -14, 10, 7, pal.secondary);
+    px(ctx, -2, -13, 4, 4, pal.accent);
     // Head & golden winged crown
-    px(ctx, -6, -24, 12, 9, pal.outline);
-    px(ctx, -5, -23, 10, 7, pal.skin);
-    px(ctx, -5, -24, 10, 3, pal.accent);
-    px(ctx, 0, -20, 4, 2, '#ff3344');
-    // Twin sweeping long pheasant feathers (雙雉尾)
+    outlinedBox(ctx, -7, -26, 14, 10, pal.skin, '#ffe7cf');
+    px(ctx, -8, -28, 16, 4, INK);
+    px(ctx, -7, -27, 14, 2, pal.accent);
+    px(ctx, -2, -22, 6, 2, INK);
+    px(ctx, 0, -22, 3, 2, '#ff3344');
+    // Twin super-long red-gold pheasant feathers (outlined + inner bright gold)
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-2, -27);
+    ctx.quadraticCurveTo(-14, -39 + sway, -27, -31 + sway);
+    ctx.moveTo(2, -27);
+    ctx.quadraticCurveTo(-7, -43 - sway, -22, -37 - sway);
+    ctx.stroke();
+
     ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-2, -24);
-    ctx.quadraticCurveTo(-12, -34 + sway, -22, -28 + sway);
-    ctx.moveTo(1, -24);
-    ctx.quadraticCurveTo(-6, -38 - sway, -18, -34 - sway);
+    ctx.moveTo(-2, -27);
+    ctx.quadraticCurveTo(-14, -39 + sway, -27, -31 + sway);
+    ctx.moveTo(2, -27);
+    ctx.quadraticCurveTo(-7, -43 - sway, -22, -37 - sway);
     ctx.stroke();
-    // Halberd (方天畫戟)
-    px(ctx, 8, -24, 2, 22, '#f0c040');
-    px(ctx, 9, -26, 4, 7, '#dce7f5');
-    px(ctx, 10, -23, 3, 2, pal.accent);
+
+    ctx.strokeStyle = '#ff4d4d';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-12, -34 + sway);
+    ctx.quadraticCurveTo(-20, -35 + sway, -26, -31 + sway);
+    ctx.stroke();
+
+    // Glowing Fangtian Huaji halberd (方天畫戟)
+    px(ctx, 9, -27, 3, 25, INK);
+    px(ctx, 10, -26, 1, 23, '#f0c040');
+    outlinedBox(ctx, 9, -30, 6, 8, '#dce7f5', '#ffffff');
+    px(ctx, 11, -26, 3, 2, pal.accent);
   } else {
-    // Dong Zhuo: bulky tyrannical black/gold mecha + Phase 2 molten core glow + stun stars
+    // Dong Zhuo: bulky black-gold tyrant mecha + twin shoulder cannons + pulsing molten core
     const isPhase2 = boss.phase === 2;
     const pulse = isPhase2 ? Math.floor(frameTick / 4) % 2 : 0;
 
     if (isPhase2) {
-      drawAuraRing(ctx, 0, -14, 16 + pulse * 2, 16 + pulse, pal.accent, 0.55);
+      drawAuraRing(ctx, 0, -15, 17 + pulse * 2, 17 + pulse, pal.accent, 0.58);
     }
 
+    // Twin shoulder cannons
+    outlinedBox(ctx, -15, -24, 6, 8, '#383045', pal.secondary);
+    px(ctx, -14, -25, 4, 2, isPhase2 ? '#ff6a00' : pal.accent);
+    outlinedBox(ctx, 9, -24, 6, 8, '#383045', pal.secondary);
+    px(ctx, 10, -25, 4, 2, isPhase2 ? '#ff6a00' : pal.accent);
+
     // Thick armored legs
-    px(ctx, -10, -5, 7, 5, pal.outline);
-    px(ctx, 3, -5, 7, 5, pal.outline);
+    outlinedBox(ctx, -11, -6, 8, 6, pal.primary, pal.secondary);
+    outlinedBox(ctx, 3, -6, 8, 6, pal.primary, pal.secondary);
     // Bulky furnace torso
-    px(ctx, -12, -19, 24, 15, pal.outline);
-    px(ctx, -11, -18, 22, 13, isHitFlash ? '#ffffff' : pal.primary);
-    px(ctx, -9, -16, 18, 3, pal.secondary); // Gold chest trim
-    // Molten orange Phase 2 core
-    const coreColor = isPhase2 ? (pulse === 0 ? '#ff6a00' : '#ffd166') : '#8f3900';
-    px(ctx, -4, -13, 8, 6, coreColor);
-    px(ctx, -2, -11, 4, 2, isPhase2 ? '#ffffff' : '#ff9f43');
+    outlinedBox(ctx, -13, -20, 26, 15, isHitFlash ? '#ffffff' : pal.primary, '#423852');
+    px(ctx, -10, -17, 20, 3, pal.secondary);
+    // Molten orange core (pulses brighter in Phase 2)
+    const coreColor = isPhase2 ? (pulse === 0 ? '#ff6a00' : '#ffd166') : '#a84300';
+    outlinedBox(ctx, -5, -14, 10, 7, coreColor);
+    px(ctx, -2, -12, 4, 3, isPhase2 ? '#ffffff' : '#ffb84d');
     // Armored crown head
-    px(ctx, -8, -28, 16, 10, pal.outline);
-    px(ctx, -7, -27, 14, 8, pal.skin);
-    px(ctx, -8, -29, 16, 4, pal.secondary);
-    px(ctx, -2, -31, 4, 3, isPhase2 ? '#ff6a00' : pal.accent);
-    // Angry glowing eyes
-    px(ctx, 0, -24, 3, 2, '#ff3d00');
-    px(ctx, 4, -24, 2, 2, '#ff3d00');
+    outlinedBox(ctx, -8, -29, 16, 10, pal.skin, '#f5d2ba');
+    px(ctx, -9, -31, 18, 4, INK);
+    px(ctx, -8, -30, 16, 2, pal.secondary);
+    px(ctx, -2, -33, 4, 3, isPhase2 ? '#ff6a00' : pal.accent);
+    // Angry glowing eyes & dark tyrant beard
+    px(ctx, -2, -25, 4, 2, INK);
+    px(ctx, -1, -25, 3, 2, '#ff3d00');
+    px(ctx, 3, -25, 3, 2, '#ff3d00');
+    px(ctx, -4, -21, 9, 2, '#2d2438');
   }
 
   ctx.restore();
@@ -618,15 +918,16 @@ export function drawBossSprite(
   if (boss.stunTimer > 0) {
     for (let i = 0; i < 3; i++) {
       const angle = frameTick * 0.16 + (i * Math.PI * 2) / 3;
-      const sx = cx + Math.cos(angle) * 11;
-      const sy = screenY - 5 + Math.sin(angle) * 3;
+      const sx = cx + Math.cos(angle) * 12;
+      const sy = screenY - 6 + Math.sin(angle) * 3;
+      px(ctx, sx - 2, sy - 2, 5, 5, INK);
       px(ctx, sx - 1, sy - 1, 3, 3, '#ffe45e');
       px(ctx, sx, sy, 1, 1, '#ffffff');
     }
   }
 }
 
-/** Draw Diao Chan NPC with flowing pink/teal ribbons and True Chain Plot aura. */
+/** Draw Diao Chan NPC with pink/teal dancer robes, holographic ribbon wings & energy fan. */
 export function drawDiaoChanSprite(
   ctx: CanvasRenderingContext2D,
   npc: Readonly<DiaoChanNpcState>,
@@ -640,53 +941,61 @@ export function drawDiaoChanSprite(
   const sway = Math.round(Math.sin(frameTick * 0.12) * 2);
 
   if (npc.trueChainActivated) {
-    // Glowing True Chain Plot ribbon aura rings
-    drawAuraRing(ctx, cx, bottomY - 9, 12 + (sway > 0 ? 1 : 0), 11, pal.secondary, 0.7);
-    drawAuraRing(ctx, cx, bottomY - 9, 9, 8, pal.primary, 0.75);
+    drawAuraRing(ctx, cx, bottomY - 10, 13 + (sway > 0 ? 1 : 0), 12, pal.secondary, 0.72);
+    drawAuraRing(ctx, cx, bottomY - 10, 10, 9, pal.primary, 0.78);
   } else if (npc.triggered) {
-    drawAuraRing(ctx, cx, bottomY - 9, 10, 9, pal.accent, 0.4);
+    drawAuraRing(ctx, cx, bottomY - 10, 11, 10, pal.accent, 0.42);
   }
 
   ctx.save();
   ctx.translate(cx, bottomY);
 
-  // Flowing silk ribbons behind dress
+  // Holographic ribbon wings behind dress
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-4, -11);
+  ctx.quadraticCurveTo(-13, -8 + sway, -10, -1 + sway);
+  ctx.moveTo(4, -11);
+  ctx.quadraticCurveTo(13, -8 - sway, 10, -1 - sway);
+  ctx.stroke();
+
   ctx.strokeStyle = pal.secondary;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(-4, -10);
-  ctx.quadraticCurveTo(-11, -7 + sway, -9, -1 + sway);
-  ctx.moveTo(4, -10);
-  ctx.quadraticCurveTo(11, -7 - sway, 9, -1 - sway);
+  ctx.moveTo(-4, -11);
+  ctx.quadraticCurveTo(-13, -8 + sway, -10, -1 + sway);
+  ctx.moveTo(4, -11);
+  ctx.quadraticCurveTo(13, -8 - sway, 10, -1 - sway);
   ctx.stroke();
 
-  // Hanfu pink/teal skirt
-  px(ctx, -5, -10, 10, 9, pal.outline);
-  px(ctx, -4, -9, 8, 7, pal.primary);
-  px(ctx, -3, -9, 6, 3, pal.secondary);
-  px(ctx, -2, -6, 4, 4, '#ffd4e7');
-  // Gold waist sash
-  px(ctx, -4, -7, 8, 1, pal.accent);
+  // Pink & teal Hanfu dancer dress
+  outlinedBox(ctx, -6, -11, 12, 10, pal.primary, '#ffa6d0');
+  px(ctx, -4, -10, 8, 3, pal.secondary);
+  px(ctx, -2, -7, 4, 5, '#ffd4e7');
+  px(ctx, -5, -8, 10, 1, pal.accent);
+
+  // Energy fan held at right side
+  outlinedBox(ctx, 5, -11, 6, 5, pal.secondary, '#a8fff6');
+  px(ctx, 7, -9, 3, 2, pal.accent);
 
   // Head & twin buns with golden pins
-  px(ctx, -5, -17, 10, 8, pal.outline);
-  px(ctx, -4, -16, 8, 6, pal.skin);
-  px(ctx, -5, -18, 10, 3, '#2d1c2e');
-  px(ctx, -7, -18, 3, 3, '#2d1c2e');
-  px(ctx, 4, -18, 3, 3, '#2d1c2e');
-  px(ctx, -6, -19, 2, 1, pal.accent);
-  px(ctx, 5, -19, 2, 1, pal.accent);
-  // Gentle sparkling eyes
-  px(ctx, -2, -13, 1, 2, pal.outline);
-  px(ctx, 2, -13, 1, 2, pal.outline);
-  px(ctx, -3, -11, 1, 1, '#ff9ec4');
-  px(ctx, 3, -11, 1, 1, '#ff9ec4');
+  outlinedBox(ctx, -6, -19, 12, 9, pal.skin, '#fff2eb');
+  px(ctx, -6, -21, 12, 4, INK);
+  px(ctx, -5, -20, 10, 2, '#311e33');
+  outlinedBox(ctx, -9, -21, 4, 4, '#311e33');
+  outlinedBox(ctx, 5, -21, 4, 4, '#311e33');
+  px(ctx, -8, -22, 2, 1, pal.accent);
+  px(ctx, 6, -22, 2, 1, pal.accent);
+  // Expressive sparkling eyes & blush
+  drawChibiEyes(ctx, -3, -15, INK);
+  px(ctx, -4, -13, 1, 1, '#ff9ec4');
+  px(ctx, 3, -13, 1, 1, '#ff9ec4');
 
   ctx.restore();
 
   if (npc.trueChainActivated) {
-    // Floating sparkle petals
-    px(ctx, cx - 10, bottomY - 15 - (sway > 0 ? 1 : 0), 2, 2, pal.accent);
-    px(ctx, cx + 9, bottomY - 13 + (sway > 0 ? 1 : 0), 2, 2, '#ffffff');
+    px(ctx, cx - 11, bottomY - 16 - (sway > 0 ? 1 : 0), 2, 2, pal.accent);
+    px(ctx, cx + 10, bottomY - 14 + (sway > 0 ? 1 : 0), 2, 2, '#ffffff');
   }
 }

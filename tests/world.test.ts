@@ -548,4 +548,17 @@ describe('World State Machine', () => {
     expect(cleared.saveData.stage4Cleared).toBe(true);
     expect(cleared.saveData.trueEndingUnlocked).toBe(true);
   });
+
+  it('regression: no jade_core or beam_core power-ups are pre-spawned before hitting SupplyBlocks across all 4 stages', () => {
+    const unlockedBase = createInitialWorldState(makeUnlockedSave());
+
+    for (const stageId of STAGE_IDS) {
+      const stageDef = CAMPAIGN_STAGES[stageId];
+      const world = startStage(unlockedBase, stageId, stageDef.defaultFaction);
+      const preSpawnedUpgrades = world.powerUps.filter(
+        (item) => item.kind === 'jade_core' || item.kind === 'beam_core',
+      );
+      expect(preSpawnedUpgrades).toEqual([]);
+    }
+  });
 });
