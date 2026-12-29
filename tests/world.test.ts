@@ -703,4 +703,73 @@ describe('World State Machine', () => {
     expect(afterBeam.bannerText!).toContain('光束');
     expect(afterBeam.bannerTimer).toBeGreaterThan(0);
   });
+
+  it('regression: dying with remaining lives resets bumped ? SupplyBlocks, spawned power-ups, enemies, and boss on respawn while preserving lives, score, and collected secrets', () => {
+    const started = startStage(createInitialWorldState(), 'route_shu', 'shu');
+    const block = findTileCoords(started.level, TileType.SupplyBlock);
+    expect(block).not.toBeNull();
+    expect(started.enemies.length).toBeGreaterThan(0);
+    expect(started.boss).not.toBeNull();
+
+    // Position hero directly beneath the ? SupplyBlock moving upward and step until bumped
+    let state: WorldState = {
+      ...started,
+      hero: {
+        ...started.hero,
+        body: {
+          ...started.hero.body,
+          x: block!.col * TILE_SIZE + 2,
+          y: (block!.row + 1) * TILE_SIZE + 2,
+          vx: 0,
+          vy: -250,
+          grounded: false,
+        },
+      },
+    };
+
+    for (let tick = 0; tick < 5; tick++) {
+      state = stepWorld(state, { ...IDLE_INPUT, jumpHeld: true }, FIXED_DT);
+      if (state.level.grid.getTile(block!.col, block!.row) === TileType.UsedBlock) {
+        break;
+      }
+    }
+
+    expect(state.level.grid.getTile(block!.col, block!.row)).toBe(TileType.UsedBlock);
+    expect(state.powerUps.some((p) => p.kind === 'jade_core')).toBe(true);
+
+    // Mutate stage progress: kill one enemy, damage boss, award score, mark secret collected
+    const beforeDeath: WorldState = {
+      ...state,
+      saveData: {
+        ...state.saveData,
+        secrets: { ...state.saveData.secrets, chainLetter: true },
+      },
+      hero: {
+        ...state.hero,
+        score: 1200,
+        body: {
+          ...state.hero.body,
+          y: state.level.pixelHeight + 20,
+          vy: 120,
+        },
+      },
+      enemies: state.enemies.map((e, idx) => (idx === 0 ? { ...e, alive: false } : e)),
+      boss: state.boss ? { ...state.boss, hp: state.boss.maxHp - 2 } : null,
+    };
+
+    const afterRespawn = stepWorld(beforeDeath, IDLE_INPUT, FIXED_DT);
+
+    expect(afterRespawn.screen).toBe('playing');
+    expect(afterRespawn.hero.alive).toBe(true);
+    expect(afterRespawn.hero.lives).toBe(2);
+    expect(afterRespawn.hero.score).toBe(1200);
+    expect(afterRespawn.saveData.secrets.chainLetter).toBe(true);
+    expect(afterRespawn.level.grid.getTile(block!.col, block!.row)).toBe(TileType.SupplyBlock);
+    expect(
+      afterRespawn.powerUps.filter((p) => p.kind === 'jade_core' || p.kind === 'beam_core'),
+    ).toEqual([]);
+    expect(afterRespawn.enemies.every((e) => e.alive)).toBe(true);
+    expect(afterRespawn.awakeEnemyIds).toEqual([]);
+    expect(afterRespawn.boss?.hp).toBe(afterRespawn.boss?.maxHp);
+  });
 });

@@ -767,15 +767,78 @@ export function stepWorld(
       events.push('game_over');
       return state;
     }
-    // Respawn hero cleanly at heroStart with brief invulnerability
+    // Respawn hero cleanly with a freshly parsed stage (preserving lives/score/orbs/secrets/saveData)
+    const freshLevel = parseLevel(CAMPAIGN_STAGES[state.stageId]);
+    state.level = freshLevel;
+    state.enemies = freshLevel.enemies.map((e) => createEnemyEntity(e.id, e.kind, e.x, e.y));
+    state.awakeEnemyIds = [];
+    state.boss = freshLevel.boss
+      ? createBoss(
+          freshLevel.boss.id,
+          freshLevel.boss.x,
+          freshLevel.boss.y,
+          freshLevel.boss.arenaMinX,
+          freshLevel.boss.arenaMaxX,
+        )
+      : null;
+    state.diaoChan = freshLevel.diaoChan
+      ? {
+          x: freshLevel.diaoChan.x,
+          y: freshLevel.diaoChan.y,
+          w: DIAOCHAN_HITBOX.w,
+          h: DIAOCHAN_HITBOX.h,
+          triggered: false,
+          trueChainActivated: false,
+        }
+      : null;
+    state.powerUps = freshLevel.powerUps.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      x: p.x,
+      y: p.y,
+      w: 12,
+      h: 12,
+      vx: 0,
+      vy: 0,
+      collected: false,
+    }));
+    state.platforms = freshLevel.platforms.map((p) => ({
+      id: p.id,
+      x: p.x,
+      y: p.y,
+      w: p.w,
+      h: p.h,
+      dx: 0,
+      dy: 0,
+      originX: p.x,
+      originY: p.y,
+      axis: p.axis,
+      range: p.range,
+      speed: p.speed,
+      direction: 1,
+    }));
+    state.projectiles = [];
+    state.activeMeleeHitbox = null;
+    state.secretItem =
+      freshLevel.secretId !== null && freshLevel.secretPos !== null
+        ? {
+            id: freshLevel.secretId,
+            x: freshLevel.secretPos.x,
+            y: freshLevel.secretPos.y,
+            w: SECRET_COLLECTIBLE_HITBOX.w,
+            h: SECRET_COLLECTIBLE_HITBOX.h,
+            collected: Boolean(state.saveData.secrets[freshLevel.secretId]),
+            revealed: !freshLevel.secretRequiresReveal,
+          }
+        : null;
     state.hero.alive = true;
     state.hero.tier = 1;
     state.hero.invulnTimer = HERO_INVULN_DURATION;
     state.hero.attackTimer = 0;
     state.hero.attackCooldown = 0;
     state.hero.body = {
-      x: state.level.heroStart.x,
-      y: state.level.heroStart.y,
+      x: freshLevel.heroStart.x,
+      y: freshLevel.heroStart.y,
       w: HERO_HITBOX_LV1.w,
       h: HERO_HITBOX_LV1.h,
       vx: 0,
@@ -789,15 +852,15 @@ export function stepWorld(
     };
     state.companions = createCompanionSquad(
       state.faction,
-      state.level.heroStart.x,
-      state.level.heroStart.y,
+      freshLevel.heroStart.x,
+      freshLevel.heroStart.y,
     );
     state.stageTimer = STAGE_TIME_LIMIT;
     state.cameraX = computeCameraX(
       0,
       state.hero.body.x,
-      state.level.pixelWidth,
-      state.level.arenaLockX,
+      freshLevel.pixelWidth,
+      freshLevel.arenaLockX,
     );
   }
 
