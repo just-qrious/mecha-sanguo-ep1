@@ -18,9 +18,9 @@ Designed so every milestone completes a full **Layer 2 Multi-Agent TDD** cycle, 
   - Red → Green → Audit for `physics.ts`, `input.ts`, `storage.ts` (`physics.test.ts` 34, `input.test.ts` 8, `storage.test.ts` 12).
   - Exit Gate: 54/54 tests Green, `tsc --noEmit` 0 errors, Auditor PASS WITH NOTES, committed to `main`.
 
-- [ ] **M2 — 3-Faction Heroes, 2-Companion Trail & Enemy Combat** *(Track: High-Risk / Complex)*
-  - Red → Green → Audit for `companions.ts` (14/28-frame Position Trail, custom companion attacks incl. Xiahou Dun arrow+eyeball & Huang Gai rigid steel whip, 8s shield-absorb respawn) and `entities.ts` (Cao Cao / Sun Jian / Liu Bei Lv.1–3 incl. Liu Bei giant earlobe whip, ceiling-safe upgrade, Yellow Turban & Xiliang Shield stomp/kick, power-ups).
-  - Exit Gate: `companions.test.ts` + `entities.test.ts` Green, committed to `main`.
+- [x] **M2 — 3-Faction Heroes, 2-Companion Trail & Enemy Combat** *(Track: High-Risk / Complex — 91/91 tests Green, Auditor PASS)*
+  - Red → Green → Audit for `src/game/gameTypes.ts`, `src/game/companions.ts` (14/28-frame Position Trail, 6 signature companion attacks incl. Xiahou Dun arrow+eyeball & Huang Gai rigid steel whip, 8s shield-absorb respawn with `TIMER_EPS = 1e-9`), and `src/game/entities.ts` (Cao Cao / Sun Jian / Liu Bei Lv.1–3 incl. Liu Bei giant earlobe whip, ceiling-safe upgrade, 5-step damage priority, Yellow Turban & Xiliang Shield stomp/kick/sweep).
+  - Exit Gate: `companions.test.ts` (11/11) + `entities.test.ts` (26/26) + M1 (54/54) = 91/91 Green, Auditor PASS, committed to `main`.
 
 - [ ] **M3 — Bosses, 3 Secret Threads, 4-Stage Campaign & World Loop** *(Track: High-Risk / Complex)*
   - Red → Green → Audit for `boss.ts` (Hua Xiong 4HP, Lu Bu 5HP, Diao Chan Chain Stratagem NPC, Dong Zhuo 6HP + bridge switch), `level.ts`, `levels/campaign.ts` (Route 1 Wei + Seven-Star Blade, Route 2 Wu + Imperial Seal well, Route 3 Shu + Wang Yun Letter, Stage 4 Luoyang + True Ending), `world.ts` (`stepWorld()`).
