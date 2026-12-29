@@ -20,6 +20,9 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 
+# Local agent session minutes (grounded-minutes)
+.agents/MINUTES.md
+
 # Future native Capacitor outputs
 android/
 ios/
