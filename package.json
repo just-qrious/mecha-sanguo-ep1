@@ -2,7 +2,7 @@
   "name": "mecha-sanguo-ep1",
   "private": true,
   "version": "0.1.0",
-  "description": "Mecha Three Kingdoms: Episode 1 - Fall of Dong Zhuo (Offline NES-style 2D Platformer PWA)",
+  "description": "Mecha Three Kingdoms: Episode 1 - Fall of Dong Zhuo (Offline Retro 16-bit 2D Platformer PWA)",
   "type": "module",
   "scripts": {
     "dev": "vite --host",

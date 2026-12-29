@@ -319,7 +319,7 @@ body {
   box-shadow: 0 1px 0 #0d0a12;
 }
 
-/* Tactile Famicom Pad Buttons */
+/* Tactile Retro Pad Buttons */
 .pad-slot {
   display: none;
   flex-direction: column;

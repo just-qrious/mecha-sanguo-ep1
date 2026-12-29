@@ -260,7 +260,7 @@ function main(): void {
   // Unified multi-touch tracking using resolveTouchesToInput
   const handleTouchEvent = (e: TouchEvent): void => {
     const target = e.target as HTMLElement | null;
-    if (target && target.closest('.ui-overlay')) {
+    if (target && target.closest('.ui-overlay, .utility-bar')) {
       return;
     }
     e.preventDefault();
@@ -393,6 +393,9 @@ function main(): void {
   // Auto-pause & audio lifecycle when tab/app goes into background on iOS/desktop
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      pressedKeys.clear();
+      activeTouches = [];
+      pointerButtonState = { ...EMPTY_RAW };
       audio.suspendOnHide();
       if (world.screen === 'playing') {
         world = togglePause(world);

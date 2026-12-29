@@ -9,6 +9,7 @@ export default defineConfig({
       manifest: {
         name: '機甲三國傳：討董篇',
         short_name: '機甲三國傳',
+        lang: 'zh-Hant',
         description: '三國演義 × 機甲輔料 單機離線 2D 動作過關手機遊戲（第一集：討董篇）',
         theme_color: '#141824',
         background_color: '#141824',
@@ -29,7 +30,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,ico}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
