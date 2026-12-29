@@ -26,9 +26,9 @@ Designed so every milestone completes a full **Layer 2 Multi-Agent TDD** cycle, 
   - Red → Green → Audit for `src/game/worldTypes.ts`, `src/game/boss.ts` (Hua Xiong 4HP, Lu Bu 5HP, Diao Chan Chain Stratagem NPC, Dong Zhuo 6HP 2-phase + bridge switch), `src/game/level.ts`, `src/game/levels/campaign.ts` (Route 1 Wei + Seven-Star Blade, Route 2 Wu + Imperial Seal well, Route 3 Shu + Wang Yun Letter, Stage 4 Luoyang + True Ending), and `src/game/world.ts` (`stepWorld()`).
   - Exit Gate: `boss.test.ts` (16/16) + `world.test.ts` (16/16, incl. jump reachability) + M1/M2 (91/91) = 123/123 Green, Auditor PASS WITH NOTES, committed to `main`.
 
-- [ ] **M4 — Original Q-Version Pixel Sprites, Renderer & Handheld Mobile Shell** *(Track: Normal Feature)*
-  - Implement `sprites.ts` (matching approved `character_design.md` v3), `renderer.ts` (HUD, Title, 3-Route Select, True Ending screens), `index.html`, `styles.css` (Portrait handheld + Landscape safe areas, `100dvh`), `main.ts`.
-  - Exit Gate: `npm test` + `npm run build` Green, playable in browser, committed to `main`.
+- [x] **M4 — Original Q-Version Pixel Sprites, Renderer & Handheld Mobile Shell** *(Track: Normal Feature — 135/135 tests Green, Vite+PWA build 21.3 kB gzipped)*
+  - Implemented `src/render/sprites.ts`, `src/render/renderer.ts`, `index.html`, `src/styles.css` (Portrait handheld + Landscape safe areas, `100dvh`), and `src/main.ts` (multi-touch + keyboard + `visibilitychange` auto-pause + offline save persistence).
+  - Exit Gate: `npm test` (135/135) + `npm run build` (0 errors, Workbox SW generated) Green, `git diff tests/` clean, committed to `main`.
 
 - [ ] **M5 — 8-bit Chiptune Audio & Offline PWA Assets** *(Track: Normal Feature)*
   - Implement `chiptune.ts` (iOS `touchend`/`click` AudioContext unlock, `currentTime` lookahead BGM, retro SFX, `visibilitychange` auto-pause) and generate real PNG PWA icons (`apple-touch-icon-180.png`, `icon-192.png`, `icon-512.png`).
