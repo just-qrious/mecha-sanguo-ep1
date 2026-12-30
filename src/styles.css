@@ -186,12 +186,12 @@ body {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 6px;
-  padding-top: 22%;
-  padding-bottom: 2px;
+  gap: 5px;
+  padding-top: 14%;
+  padding-bottom: 4px;
 }
 
 .route-grid {
