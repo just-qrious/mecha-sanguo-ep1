@@ -270,6 +270,236 @@ describe('Level Parser, Camera, Enemy Wake & Jump Reachability', () => {
     expect(findTileCoords(stage4, TileType.BridgeSwitch)).not.toBeNull();
     expect(findTileCoords(stage4, TileType.Lava)).not.toBeNull();
   });
+
+  it('enforces ~1.5-minute stage length (cols >= 220), fair unbridged pitfall/lava gaps (<= 4 tiles), and encounter/supply density across all 4 CAMPAIGN_STAGES', () => {
+    for (const stageId of STAGE_IDS) {
+      const level = parseLevel(CAMPAIGN_STAGES[stageId]);
+
+      // Stage length targeting ~1.5-minute casual traversal
+      expect(level.cols, `${stageId} cols`).toBeGreaterThanOrEqual(220);
+
+      // Every unbridged pitfall/lava gap must be <= 4 tiles (only solid tiles in rows 8..14
+      // or horizontal axis: 'x' moving platforms count as bridges; axis: 'y' elevators do not)
+      const bottomRow = level.rows - 1;
+      let currentGap = 0;
+      let maxUnbridgedGap = 0;
+      for (let col = 0; col < level.cols; col++) {
+        const bottomTile = level.grid.getTile(col, bottomRow);
+        const isBottomPit = bottomTile === TileType.Empty || bottomTile === TileType.Lava;
+
+        let hasBridgeOrFloor = !isBottomPit;
+        if (!hasBridgeOrFloor) {
+          for (let r = 8; r <= bottomRow; r++) {
+            if (isSolidTile(level.grid.getTile(col, r))) {
+              hasBridgeOrFloor = true;
+              break;
+            }
+          }
+        }
+        if (!hasBridgeOrFloor) {
+          const colLeft = col * TILE_SIZE;
+          const colRight = colLeft + TILE_SIZE;
+          for (const p of level.platforms) {
+            if (p.axis !== 'x') continue;
+            const spanStart = p.x;
+            const spanEnd = p.x + p.w + p.range;
+            if (spanEnd > colLeft && spanStart < colRight) {
+              hasBridgeOrFloor = true;
+              break;
+            }
+          }
+        }
+
+        if (hasBridgeOrFloor) {
+          currentGap = 0;
+        } else {
+          currentGap += 1;
+          if (currentGap > maxUnbridgedGap) {
+            maxUnbridgedGap = currentGap;
+          }
+        }
+      }
+      expect(maxUnbridgedGap, `${stageId} max unbridged gap`).toBeLessThanOrEqual(4);
+
+      // Encounter & supply density
+      expect(level.enemies.length, `${stageId} enemies`).toBeGreaterThanOrEqual(12);
+      expect(level.platforms.length, `${stageId} platforms`).toBeGreaterThanOrEqual(2);
+      expect(level.powerUps.length, `${stageId} powerUps`).toBeGreaterThanOrEqual(6);
+      for (const pu of level.powerUps) {
+        expect(pu.kind, `${stageId} powerUp ${pu.id}`).toBe('energy_orb');
+      }
+
+      let supplyBlockCount = 0;
+      for (let r = 0; r < level.rows; r++) {
+        for (let c = 0; c < level.cols; c++) {
+          if (level.grid.getTile(c, r) === TileType.SupplyBlock) {
+            supplyBlockCount += 1;
+          }
+        }
+      }
+      expect(supplyBlockCount, `${stageId} SupplyBlock count`).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('validates entity, power-up, moving-platform bounds and SupplyBlock/InvisibleSecretBlock clearance across all 4 CAMPAIGN_STAGES', () => {
+    for (const stageId of STAGE_IDS) {
+      const level = parseLevel(CAMPAIGN_STAGES[stageId]);
+
+      // Enemy spawns: unique IDs, within bounds, no solid overlap, ground enemies supported below
+      const enemyIds = new Set<string>();
+      for (const e of level.enemies) {
+        expect(enemyIds.has(e.id), `${stageId} duplicate enemy id ${e.id}`).toBe(false);
+        enemyIds.add(e.id);
+
+        const stats = ENEMY_STATS[e.kind];
+        expect(e.x, `${stageId} enemy ${e.id} x >= 0`).toBeGreaterThanOrEqual(0);
+        expect(e.x, `${stageId} enemy ${e.id} x <= width - w`).toBeLessThanOrEqual(
+          level.pixelWidth - stats.w,
+        );
+        expect(e.y, `${stageId} enemy ${e.id} y >= 0`).toBeGreaterThanOrEqual(0);
+        expect(e.y, `${stageId} enemy ${e.id} y <= height - h`).toBeLessThanOrEqual(
+          level.pixelHeight - stats.h,
+        );
+
+        const minCol = Math.floor(e.x / TILE_SIZE);
+        const maxCol = Math.floor((e.x + stats.w - 1e-6) / TILE_SIZE);
+        const minRow = Math.floor(e.y / TILE_SIZE);
+        const maxRow = Math.floor((e.y + stats.h - 1e-6) / TILE_SIZE);
+        for (let r = minRow; r <= maxRow; r++) {
+          for (let c = minCol; c <= maxCol; c++) {
+            expect(
+              isSolidTile(level.grid.getTile(c, r)),
+              `${stageId} enemy ${e.id} overlaps solid tile at (${c},${r})`,
+            ).toBe(false);
+          }
+        }
+
+        if (e.kind === 'yellow_turban' || e.kind === 'xiliang_shield') {
+          const supportRow = Math.floor((e.y + stats.h) / TILE_SIZE);
+          let hasSupport = false;
+          for (let c = minCol; c <= maxCol; c++) {
+            if (isSolidTile(level.grid.getTile(c, supportRow))) {
+              hasSupport = true;
+              break;
+            }
+          }
+          expect(
+            hasSupport,
+            `${stageId} ground enemy ${e.id} missing solid support at row ${supportRow}`,
+          ).toBe(true);
+        }
+      }
+
+      // Pre-placed power-ups: unique IDs, within bounds (12x12 hitbox), no solid overlap
+      const powerUpIds = new Set<string>();
+      for (const pu of level.powerUps) {
+        expect(powerUpIds.has(pu.id), `${stageId} duplicate powerUp id ${pu.id}`).toBe(false);
+        powerUpIds.add(pu.id);
+
+        expect(pu.x, `${stageId} powerUp ${pu.id} x >= 0`).toBeGreaterThanOrEqual(0);
+        expect(pu.x, `${stageId} powerUp ${pu.id} x <= width - 12`).toBeLessThanOrEqual(
+          level.pixelWidth - 12,
+        );
+        expect(pu.y, `${stageId} powerUp ${pu.id} y >= 0`).toBeGreaterThanOrEqual(0);
+        expect(pu.y, `${stageId} powerUp ${pu.id} y <= height - 12`).toBeLessThanOrEqual(
+          level.pixelHeight - 12,
+        );
+
+        const minCol = Math.floor(pu.x / TILE_SIZE);
+        const maxCol = Math.floor((pu.x + 12 - 1e-6) / TILE_SIZE);
+        const minRow = Math.floor(pu.y / TILE_SIZE);
+        const maxRow = Math.floor((pu.y + 12 - 1e-6) / TILE_SIZE);
+        for (let r = minRow; r <= maxRow; r++) {
+          for (let c = minCol; c <= maxCol; c++) {
+            expect(
+              isSolidTile(level.grid.getTile(c, r)),
+              `${stageId} powerUp ${pu.id} overlaps solid tile at (${c},${r})`,
+            ).toBe(false);
+          }
+        }
+      }
+
+      // Moving platforms: unique IDs and full [origin, origin + range] travel within level bounds
+      const platformIds = new Set<string>();
+      for (const p of level.platforms) {
+        expect(platformIds.has(p.id), `${stageId} duplicate platform id ${p.id}`).toBe(false);
+        platformIds.add(p.id);
+
+        expect(p.x, `${stageId} platform ${p.id} x >= 0`).toBeGreaterThanOrEqual(0);
+        expect(
+          p.x + p.w + (p.axis === 'x' ? p.range : 0),
+          `${stageId} platform ${p.id} max x <= pixelWidth`,
+        ).toBeLessThanOrEqual(level.pixelWidth);
+        expect(p.y, `${stageId} platform ${p.id} y >= 0`).toBeGreaterThanOrEqual(0);
+        expect(
+          p.y + p.h + (p.axis === 'y' ? p.range : 0),
+          `${stageId} platform ${p.id} max y <= pixelHeight`,
+        ).toBeLessThanOrEqual(level.pixelHeight);
+      }
+
+      // Every SupplyBlock and InvisibleSecretBlock must have Empty clearance directly above & below
+      for (let r = 0; r < level.rows; r++) {
+        for (let c = 0; c < level.cols; c++) {
+          const tile = level.grid.getTile(c, r);
+          if (tile === TileType.SupplyBlock || tile === TileType.InvisibleSecretBlock) {
+            expect(
+              level.grid.getTile(c, r - 1),
+              `${stageId} block at (${c},${r}) needs Empty above at (${c},${r - 1})`,
+            ).toBe(TileType.Empty);
+            expect(
+              level.grid.getTile(c, r + 1),
+              `${stageId} block at (${c},${r}) needs Empty below at (${c},${r + 1})`,
+            ).toBe(TileType.Empty);
+          }
+        }
+      }
+    }
+  });
+
+  it('enforces boss arena bounds across all boss stages and route_wu DryWellPortal exit clearance for tall heroes', () => {
+    for (const stageId of STAGE_IDS) {
+      const level = parseLevel(CAMPAIGN_STAGES[stageId]);
+      if (level.boss !== null) {
+        expect(level.arenaLockX, `${stageId} arenaLockX`).toBe(
+          level.pixelWidth - VIEWPORT_WIDTH,
+        );
+        expect(
+          level.arenaLockX!,
+          `${stageId} arenaLockX <= boss.arenaMinX`,
+        ).toBeLessThanOrEqual(level.boss.arenaMinX);
+        expect(
+          level.boss.arenaMinX,
+          `${stageId} boss.arenaMinX < boss.x`,
+        ).toBeLessThan(level.boss.x);
+        expect(
+          level.boss.x,
+          `${stageId} boss.x < boss.arenaMaxX`,
+        ).toBeLessThan(level.boss.arenaMaxX);
+        expect(
+          level.boss.arenaMaxX,
+          `${stageId} boss.arenaMaxX < pixelWidth`,
+        ).toBeLessThan(level.pixelWidth);
+      }
+    }
+
+    // route_wu DryWellPortal exit clearance (solid floor + 2-tile tall empty headroom for Lv.2/Lv.3 h=22 hero)
+    const wu = parseLevel(CAMPAIGN_STAGES.route_wu);
+    const well = findTileCoords(wu, TileType.DryWellPortal);
+    expect(well).not.toBeNull();
+    for (let col = well!.col + 1; col <= well!.col + 4; col++) {
+      expect(wu.grid.getTile(col, 14), `route_wu well exit floor (${col},14)`).toBe(
+        TileType.Solid,
+      );
+    }
+    for (let col = well!.col + 2; col <= well!.col + 3; col++) {
+      expect(wu.grid.getTile(col, 12), `route_wu well exit headroom (${col},12)`).toBe(
+        TileType.Empty,
+      );
+      expect(wu.grid.getTile(col, 13), `route_wu well exit clearance (${col},13)`).toBe(
+        TileType.Empty,
+      );
+    }
+  });
 });
 
 describe('World State Machine', () => {
