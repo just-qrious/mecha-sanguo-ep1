@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="機甲三國傳" />
+    <meta name="theme-color" content="#141824" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png" />
+    <title>機甲三國傳：討董篇</title>
+    <script type="module" crossorigin src="/mecha-sanguo-ep1/assets/index-BL0D9H7V.js"></script>
+    <link rel="stylesheet" crossorigin href="/mecha-sanguo-ep1/assets/index-D7RKsfxm.css">
+  <link rel="manifest" href="/mecha-sanguo-ep1/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/mecha-sanguo-ep1/registerSW.js"></script></head>
+  <body>
+    <main id="handheld" class="handheld" aria-label="機甲三國傳 掌機外殼">
+      <header class="utility-bar">
+        <span class="brand-badge">RETRO 32-BIT × 機甲三國傳</span>
+        <div class="utility-actions">
+          <button id="btn-mute" class="util-btn" type="button" aria-label="切換音效">
+            🔊 音效
+          </button>
+          <button id="btn-pause" class="util-btn" type="button" aria-label="暫停遊戲">
+            ❚❚ 暫停
+          </button>
+        </div>
+      </header>
+
+      <div class="console-body">
+        <div class="pad-slot pad-left" aria-label="方向控制">
+          <button id="btn-left" class="dpad-btn" type="button" aria-label="向左移動">◀</button>
+          <button id="btn-down" class="dpad-btn dpad-down" type="button" aria-label="向下進井">▼</button>
+          <button id="btn-right" class="dpad-btn" type="button" aria-label="向右移動">▶</button>
+        </div>
+
+        <section class="screen-bezel">
+          <div class="screen-frame">
+            <canvas id="game-canvas" width="852" height="480"></canvas>
+
+            <div id="ui-overlay" class="ui-overlay" data-screen="title">
+              <!-- Title Screen Actions -->
+              <div class="overlay-panel" data-for="title">
+                <button id="btn-start-title" class="fc-btn fc-btn-primary" type="button">
+                  開始遊戲 START
+                </button>
+              </div>
+
+              <!-- Route Select Actions -->
+              <div class="overlay-panel overlay-routes" data-for="route_select">
+                <div class="route-grid">
+                  <button id="btn-route-wei" class="route-card route-wei" type="button">
+                    <strong>魏・滎陽</strong>
+                    <span>曹操隊</span>
+                    <em class="route-badge" data-badge="wei">PLAY</em>
+                  </button>
+                  <button id="btn-route-wu" class="route-card route-wu" type="button">
+                    <strong>吳・汜水</strong>
+                    <span>孫堅隊</span>
+                    <em class="route-badge" data-badge="wu">PLAY</em>
+                  </button>
+                  <button id="btn-route-shu" class="route-card route-shu" type="button">
+                    <strong>蜀・虎牢</strong>
+                    <span>劉備隊</span>
+                    <em class="route-badge" data-badge="shu">PLAY</em>
+                  </button>
+                  <button id="btn-route-stage4" class="route-card route-stage4" type="button">
+                    <strong>洛陽決戰</strong>
+                    <span>討伐董卓</span>
+                    <em class="route-badge" data-badge="stage4">LOCKED</em>
+                  </button>
+                </div>
+
+                <div class="secret-hints-bar" aria-label="密寶線索">
+                  <span class="secret-hint-item" data-secret-hint="sevenStarBlade">
+                    <em class="hint-star">☆</em> 魏:隱藏星磚
+                  </span>
+                  <span class="hint-sep">·</span>
+                  <span class="secret-hint-item" data-secret-hint="imperialSeal">
+                    <em class="hint-star">☆</em> 吳:五色枯井
+                  </span>
+                  <span class="hint-sep">·</span>
+                  <span class="secret-hint-item" data-secret-hint="chainLetter">
+                    <em class="hint-star">☆</em> 蜀:天橋高台
+                  </span>
+                </div>
+
+                <button id="btn-reset-save" class="reset-save-btn" type="button">↻ 重置存檔 NEW GAME</button>
+              </div>
+
+              <!-- Stage 4 Hero Picker Modal -->
+              <div id="stage4-hero-modal" class="stage4-hero-modal" role="dialog" aria-modal="true" aria-label="選擇洛陽出戰主帥">
+                <div class="stage4-modal-card">
+                  <h2 class="stage4-modal-title">選擇洛陽出戰主帥</h2>
+                  <div class="stage4-hero-grid">
+                    <button id="btn-pick-wei" class="hero-pick-card route-wei" type="button">
+                      <strong>曹操・魏</strong>
+                      <span>倚天劍氣</span>
+                    </button>
+                    <button id="btn-pick-wu" class="hero-pick-card route-wu" type="button">
+                      <strong>孫堅・吳</strong>
+                      <span>古錠烈刃</span>
+                    </button>
+                    <button id="btn-pick-shu" class="hero-pick-card route-shu" type="button">
+                      <strong>劉備・蜀</strong>
+                      <span>大耳雙鞭</span>
+                    </button>
+                  </div>
+                  <button id="btn-pick-cancel" class="fc-btn stage4-cancel-btn" type="button">
+                    返回選關
+                  </button>
+                </div>
+              </div>
+
+              <!-- Paused Actions -->
+              <div class="overlay-panel" data-for="paused">
+                <button id="btn-resume" class="fc-btn fc-btn-primary" type="button">
+                  繼續遊戲 RESUME
+                </button>
+                <button id="btn-pause-routes" class="fc-btn" type="button">
+                  返回選關 ROUTES
+                </button>
+              </div>
+
+              <!-- Stage Clear / Game Over / Victory Actions -->
+              <div class="overlay-panel" data-for="stage_clear">
+                <button id="btn-clear-routes" class="fc-btn fc-btn-primary" type="button">
+                  選擇下一路線 ROUTES
+                </button>
+                <button id="btn-clear-retry" class="fc-btn" type="button">
+                  再玩一次 RETRY
+                </button>
+              </div>
+
+              <div class="overlay-panel" data-for="game_over">
+                <button id="btn-gameover-retry" class="fc-btn fc-btn-primary" type="button">
+                  整裝再戰 RETRY
+                </button>
+                <button id="btn-gameover-routes" class="fc-btn" type="button">
+                  返回選關 ROUTES
+                </button>
+              </div>
+
+              <div class="overlay-panel" data-for="victory_normal">
+                <button id="btn-victory-routes" class="fc-btn fc-btn-primary" type="button">
+                  返回選關 ROUTES
+                </button>
+              </div>
+
+              <div class="overlay-panel" data-for="victory_true">
+                <button id="btn-true-routes" class="fc-btn fc-btn-primary" type="button">
+                  榮耀歸還 ROUTES
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="pad-slot pad-right" aria-label="動作按鈕">
+          <button id="btn-b" class="action-btn btn-jump" type="button" aria-label="跳躍 B">
+            <span>B</span>
+            <small>跳躍</small>
+          </button>
+          <button id="btn-a" class="action-btn btn-attack" type="button" aria-label="攻擊 A">
+            <span>A</span>
+            <small>攻擊</small>
+          </button>
+        </div>
+      </div>
+
+      <footer class="control-deck" aria-label="掌機控制區">
+        <div class="deck-group deck-dpad">
+          <div class="dpad-cross">
+            <button class="dpad-btn mirror-left" data-proxy="btn-left" type="button" aria-label="向左">◀</button>
+            <button class="dpad-btn dpad-down mirror-down" data-proxy="btn-down" type="button" aria-label="向下進井">▼</button>
+            <button class="dpad-btn mirror-right" data-proxy="btn-right" type="button" aria-label="向右">▶</button>
+          </div>
+        </div>
+        <div class="deck-label">SELECT / P 暫停 · Z/Space 跳躍 · X/Shift 攻擊</div>
+        <div class="deck-group deck-ab">
+          <button class="action-btn btn-jump mirror-b" data-proxy="btn-b" type="button" aria-label="跳躍">
+            <span>B</span>
+            <small>跳</small>
+          </button>
+          <button class="action-btn btn-attack mirror-a" data-proxy="btn-a" type="button" aria-label="攻擊">
+            <span>A</span>
+            <small>攻</small>
+          </button>
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>
