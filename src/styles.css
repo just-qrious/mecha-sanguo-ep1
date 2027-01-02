@@ -162,6 +162,10 @@ body {
   display: none;
 }
 
+.ui-overlay.is-cutscene {
+  display: none;
+}
+
 .overlay-panel {
   display: none;
   align-items: center;

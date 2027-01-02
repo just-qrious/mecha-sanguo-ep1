@@ -15,8 +15,18 @@ import {
   type TouchPoint,
   type TouchZoneRects,
 } from './engine/types';
+import {
+  createBossCutinCutscene,
+  createStageClearCutscene,
+  createStageIntroCutscene,
+  createVictoryCutscene,
+  shouldTriggerBossCutin,
+  stepCutscene,
+  type CutsceneState,
+} from './game/cutscene';
 import { createInitialWorldState, startStage, stepWorld, togglePause } from './game/world';
-import type { GameScreen, StageId, WorldEvent, WorldState } from './game/worldTypes';
+import type { BossId, GameScreen, StageId, WorldEvent, WorldState } from './game/worldTypes';
+import { renderMangaCutscene } from './render/mangaCutscene';
 import { configureHdCanvas, renderWorld } from './render/renderer';
 import { preloadSpriteAtlas } from './render/spriteAtlas';
 
@@ -100,6 +110,25 @@ function main(): void {
   let prevMergedRaw: RawButtonState = { ...EMPTY_RAW };
   let lastSyncedScreen: GameScreen | null = null;
   let lastSyncedSaveJson = '';
+  let activeCutscene: CutsceneState | null = null;
+  let shownBossCutinId: BossId | null = null;
+  let cutsceneSkipQueued = false;
+
+  const syncCutsceneOverlay = (): void => {
+    overlay.classList.toggle('is-cutscene', activeCutscene !== null && world.screen !== 'paused');
+  };
+
+  const startCutscene = (cs: CutsceneState): void => {
+    activeCutscene = cs;
+    cutsceneSkipQueued = false;
+    audio.playCutsceneDon();
+    syncCutsceneOverlay();
+  };
+
+  const countSecretsFound = (state: WorldState): number => {
+    const s = state.saveData.secrets;
+    return Number(Boolean(s.sevenStarBlade)) + Number(Boolean(s.imperialSeal)) + Number(Boolean(s.chainLetter));
+  };
 
   const getTouchZones = (): TouchZoneRects => {
     const leftRect = mirrorLeft
@@ -167,6 +196,7 @@ function main(): void {
     }
 
     overlay.dataset.screen = world.screen;
+    syncCutsceneOverlay();
     btnMute.textContent = world.saveData.muted ? '🔇 靜音' : '🔊 音效';
     btnMute.classList.toggle('is-active', world.saveData.muted);
     btnPause.classList.toggle('is-active', world.screen === 'paused');
@@ -210,15 +240,35 @@ function main(): void {
 
   const goToScreen = (screen: GameScreen): void => {
     setStage4PickerOpen(false);
+    activeCutscene = null;
+    cutsceneSkipQueued = false;
+    shownBossCutinId = null;
     world = { ...world, screen, bannerText: null, bannerTimer: 0 };
+    syncCutsceneOverlay();
     syncUi();
   };
 
   const launchStage = (stageId: StageId, faction: FactionId): void => {
     setStage4PickerOpen(false);
     audio.unlockOnGesture();
+    activeCutscene = null;
+    shownBossCutinId = null;
+    cutsceneSkipQueued = false;
     world = startStage(world, stageId, faction);
-    prevMergedRaw = { ...EMPTY_RAW };
+    const kb = readKeyboardRaw();
+    const zt = resolveTouchesToInput(activeTouches, getTouchZones());
+    prevMergedRaw = {
+      left: kb.left || zt.left || pointerButtonState.left,
+      right: kb.right || zt.right || pointerButtonState.right,
+      down: Boolean(kb.down || zt.down || pointerButtonState.down),
+      jump: kb.jump || zt.jump || pointerButtonState.jump,
+      action: kb.action || zt.action || pointerButtonState.action,
+    };
+    if (world.screen === 'playing') {
+      startCutscene(createStageIntroCutscene(stageId, faction));
+    } else {
+      syncCutsceneOverlay();
+    }
     syncUi();
   };
 
@@ -250,6 +300,7 @@ function main(): void {
   const handlePauseToggle = (): void => {
     audio.unlockOnGesture();
     world = togglePause(world);
+    syncCutsceneOverlay();
     syncUi();
   };
 
@@ -311,7 +362,22 @@ function main(): void {
   // Unified multi-touch tracking using resolveTouchesToInput
   const handleTouchEvent = (e: TouchEvent): void => {
     const target = e.target as HTMLElement | null;
-    if (target && target.closest('.ui-overlay, .utility-bar')) {
+    if (target && target.closest('.utility-bar')) {
+      return;
+    }
+    if (
+      e.type === 'touchstart' &&
+      activeCutscene !== null &&
+      world.screen !== 'paused' &&
+      target &&
+      target.closest('#game-canvas')
+    ) {
+      e.preventDefault();
+      audio.unlockOnGesture();
+      cutsceneSkipQueued = true;
+      return;
+    }
+    if (target && target.closest('.ui-overlay')) {
       return;
     }
     e.preventDefault();
@@ -323,6 +389,14 @@ function main(): void {
     }
     activeTouches = list;
   };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (activeCutscene !== null && world.screen !== 'paused') {
+      audio.unlockOnGesture();
+      cutsceneSkipQueued = true;
+    }
+  });
 
   const handheldEl = getRequiredElement('handheld');
   handheldEl.addEventListener('touchstart', handleTouchEvent, { passive: false });
@@ -386,6 +460,18 @@ function main(): void {
     if (!e.repeat) {
       if (e.code === 'Escape' && stage4PickerOpen) {
         setStage4PickerOpen(false);
+        return;
+      }
+      if (activeCutscene !== null && world.screen !== 'paused') {
+        if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (world.screen === 'playing') {
+            handlePauseToggle();
+          } else {
+            cutsceneSkipQueued = true;
+          }
+          return;
+        }
+        cutsceneSkipQueued = true;
         return;
       }
       if (e.code === 'KeyP' || e.code === 'Escape') {
@@ -456,6 +542,7 @@ function main(): void {
       audio.suspendOnHide();
       if (world.screen === 'playing') {
         world = togglePause(world);
+        syncCutsceneOverlay();
         syncUi();
       }
     } else {
@@ -512,7 +599,15 @@ function main(): void {
       setPressedClass(btnA, touchRaw.action || keyboardRaw.action);
       setPressedClass(mirrorA, touchRaw.action || keyboardRaw.action);
 
-      if (world.screen === 'playing') {
+      if (activeCutscene !== null && world.screen !== 'paused') {
+        const skipNow = cutsceneSkipQueued || mergedInput.jumpPressed || mergedInput.actionPressed;
+        cutsceneSkipQueued = false;
+        activeCutscene = stepCutscene(activeCutscene, FIXED_DT, skipNow);
+        if (activeCutscene.finished) {
+          activeCutscene = null;
+          syncCutsceneOverlay();
+        }
+      } else if (world.screen === 'playing') {
         const prevScreen = world.screen;
         world = stepWorld(world, mergedInput, FIXED_DT);
         if (world.events.length > 0) {
@@ -523,6 +618,31 @@ function main(): void {
             persistSaveData(world.saveData);
           }
         }
+        const bossId = shouldTriggerBossCutin(world, shownBossCutinId);
+        if (bossId !== null) {
+          shownBossCutinId = bossId;
+          startCutscene(createBossCutinCutscene(bossId));
+        } else if (prevScreen === 'playing' && world.screen === 'stage_clear') {
+          startCutscene(
+            createStageClearCutscene(
+              world.stageId,
+              world.faction,
+              world.hero.score,
+              countSecretsFound(world),
+            ),
+          );
+        } else if (
+          prevScreen === 'playing' &&
+          (world.screen === 'victory_normal' || world.screen === 'victory_true')
+        ) {
+          startCutscene(
+            createVictoryCutscene(
+              world.screen === 'victory_true',
+              world.faction,
+              world.hero.score,
+            ),
+          );
+        }
         syncUi();
       }
 
@@ -531,6 +651,9 @@ function main(): void {
     }
 
     renderWorld(ctx, world, frameTick);
+    if (activeCutscene !== null && world.screen !== 'paused') {
+      renderMangaCutscene(ctx, activeCutscene, frameTick);
+    }
     window.requestAnimationFrame(loop);
   };
 

@@ -102,6 +102,7 @@ export interface ChiptuneEngine {
   suspendOnHide(): void;
   resumeOnReturn(): void;
   playEvent(event: WorldEvent): void;
+  playCutsceneDon(): void;
   startBgm(): void;
   stopBgm(): void;
   isBgmPlaying(): boolean;
@@ -468,6 +469,33 @@ export function createChiptuneEngine(options: ChiptuneEngineOptions = {}): Chipt
     },
 
     playEvent,
+
+    playCutsceneDon(): void {
+      if (disposed || muted || !ctx || ctx.state !== 'running') {
+        return;
+      }
+      const now = ctx.currentTime;
+      // Deep taiko/bass slam ("DON!!")
+      scheduleTone(
+        { type: 'triangle', freqStart: 155, freqEnd: 46, duration: 0.34, gainPeak: 0.14 },
+        now,
+      );
+      // Punchy mid square impact hit
+      scheduleTone(
+        { type: 'square', freqStart: 220, freqEnd: 78, duration: 0.18, gainPeak: 0.085 },
+        now,
+      );
+      // Sawtooth brass bite
+      scheduleTone(
+        { type: 'sawtooth', freqStart: 310, freqEnd: 110, delay: 0.02, duration: 0.22, gainPeak: 0.065 },
+        now,
+      );
+      // High accent ping
+      scheduleTone(
+        { type: 'square', freqStart: 880, freqEnd: 587.33, delay: 0.04, duration: 0.12, gainPeak: 0.045 },
+        now,
+      );
+    },
 
     startBgm(): void {
       if (disposed) return;

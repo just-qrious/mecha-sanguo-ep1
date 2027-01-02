@@ -466,4 +466,37 @@ describe('ChiptuneEngine (M5 Web Audio Chiptune Synthesizer)', () => {
 
     expect(() => engine.dispose()).not.toThrow();
   });
+
+  it('11. playCutsceneDon schedules oscillators and gain nodes when unmuted and stays silent when muted', () => {
+    const mock = createMockAudioContext('suspended');
+    const createGainSpy = vi.spyOn(mock.ctx, 'createGain');
+    const engine = track(createChiptuneEngine({ createContext: () => mock.ctx }));
+    engine.unlockOnGesture();
+
+    mock.resetOscillators();
+    createGainSpy.mockClear();
+    engine.playCutsceneDon();
+
+    expect(mock.oscillators.length).toBeGreaterThanOrEqual(1);
+    expect(createGainSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+    for (const osc of mock.oscillators) {
+      expect(osc.connectedToDestination).toBe(true);
+      expect(osc.startTime).not.toBeNull();
+      expect(osc.stopTime).not.toBeNull();
+      expect(osc.stopTime!).toBeGreaterThan(osc.startTime!);
+    }
+
+    // Muted engine must emit 0 oscillators and 0 gain nodes.
+    engine.setMuted(true);
+    mock.resetOscillators();
+    createGainSpy.mockClear();
+    engine.playCutsceneDon();
+
+    expect(mock.oscillators).toHaveLength(0);
+    expect(createGainSpy).not.toHaveBeenCalled();
+
+    // Safe no-op when AudioContext is unavailable.
+    const nullEngine = track(createChiptuneEngine({ createContext: () => null }));
+    expect(() => nullEngine.playCutsceneDon()).not.toThrow();
+  });
 });
