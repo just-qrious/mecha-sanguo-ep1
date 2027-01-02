@@ -31,20 +31,24 @@ interface PolygonBox {
   readonly slideDirY: number;
 }
 
-function getPanelLayouts(count: number): readonly PolygonBox[] {
+function getPanelLayouts(count: number, topY: number): readonly PolygonBox[] {
+  const bottomY = VIEWPORT_HEIGHT - 18;
+  const centerY = Math.round((topY + bottomY) / 2);
+  const height = Math.max(110, bottomY - topY);
+
   if (count <= 1) {
     return [
       {
         points: [
-          [20, 44],
-          [VIEWPORT_WIDTH - 14, 38],
-          [VIEWPORT_WIDTH - 24, VIEWPORT_HEIGHT - 22],
-          [12, VIEWPORT_HEIGHT - 18],
+          [20, topY],
+          [VIEWPORT_WIDTH - 14, Math.max(topY - 2, 38)],
+          [VIEWPORT_WIDTH - 24, bottomY - 4],
+          [12, bottomY],
         ],
         centerX: VIEWPORT_WIDTH / 2,
-        centerY: 132,
+        centerY,
         width: 396,
-        height: 180,
+        height,
         bubbleX: 98,
         bubbleY: 188,
         slideDirX: -1,
@@ -57,15 +61,15 @@ function getPanelLayouts(count: number): readonly PolygonBox[] {
     return [
       {
         points: [
-          [10, 44],
-          [232, 40],
-          [194, VIEWPORT_HEIGHT - 20],
-          [10, VIEWPORT_HEIGHT - 18],
+          [10, topY],
+          [232, Math.max(topY - 2, 40)],
+          [194, bottomY - 2],
+          [10, bottomY],
         ],
         centerX: 112,
-        centerY: 132,
+        centerY,
         width: 210,
-        height: 176,
+        height,
         bubbleX: 96,
         bubbleY: 194,
         slideDirX: -1,
@@ -73,15 +77,15 @@ function getPanelLayouts(count: number): readonly PolygonBox[] {
       },
       {
         points: [
-          [242, 40],
-          [VIEWPORT_WIDTH - 10, 44],
-          [VIEWPORT_WIDTH - 10, VIEWPORT_HEIGHT - 18],
-          [204, VIEWPORT_HEIGHT - 20],
+          [242, Math.max(topY - 2, 40)],
+          [VIEWPORT_WIDTH - 10, topY],
+          [VIEWPORT_WIDTH - 10, bottomY],
+          [204, bottomY - 2],
         ],
         centerX: 318,
-        centerY: 132,
+        centerY,
         width: 210,
-        height: 176,
+        height,
         bubbleX: 320,
         bubbleY: 194,
         slideDirX: 1,
@@ -94,15 +98,15 @@ function getPanelLayouts(count: number): readonly PolygonBox[] {
   return [
     {
       points: [
-        [8, 44],
-        [160, 42],
-        [130, VIEWPORT_HEIGHT - 20],
-        [8, VIEWPORT_HEIGHT - 18],
+        [8, topY],
+        [160, Math.max(topY - 2, 42)],
+        [130, bottomY - 2],
+        [8, bottomY],
       ],
       centerX: 78,
-      centerY: 132,
+      centerY,
       width: 146,
-      height: 174,
+      height,
       bubbleX: 72,
       bubbleY: 196,
       slideDirX: -1,
@@ -110,15 +114,15 @@ function getPanelLayouts(count: number): readonly PolygonBox[] {
     },
     {
       points: [
-        [168, 42],
-        [292, 40],
-        [266, VIEWPORT_HEIGHT - 20],
-        [138, VIEWPORT_HEIGHT - 20],
+        [168, Math.max(topY - 2, 42)],
+        [292, Math.max(topY - 2, 40)],
+        [266, bottomY - 2],
+        [138, bottomY - 2],
       ],
       centerX: 216,
-      centerY: 132,
+      centerY,
       width: 142,
-      height: 176,
+      height,
       bubbleX: 212,
       bubbleY: 196,
       slideDirX: 0,
@@ -126,15 +130,15 @@ function getPanelLayouts(count: number): readonly PolygonBox[] {
     },
     {
       points: [
-        [300, 40],
-        [VIEWPORT_WIDTH - 8, 44],
-        [VIEWPORT_WIDTH - 8, VIEWPORT_HEIGHT - 18],
-        [274, VIEWPORT_HEIGHT - 20],
+        [300, Math.max(topY - 2, 40)],
+        [VIEWPORT_WIDTH - 8, topY],
+        [VIEWPORT_WIDTH - 8, bottomY],
+        [274, bottomY - 2],
       ],
       centerX: 348,
-      centerY: 132,
+      centerY,
       width: 144,
-      height: 174,
+      height,
       bubbleX: 348,
       bubbleY: 196,
       slideDirX: 1,
@@ -378,7 +382,7 @@ function drawPanel(
 
   // Dramatic character portrait (HD PNG sprite or procedural ink fallback)
   const sprite = getLoadedSprite(panel.spriteKey);
-  const portraitSize = compact ? 132 : 162;
+  const portraitSize = Math.min(compact ? 132 : 162, Math.round(layout.height * 0.88));
   const floatY = Math.sin(frameTick * 0.14 + layout.centerX * 0.03) * 2.5;
   const scalePop = 0.88 + eased * 0.12;
 
@@ -414,6 +418,52 @@ function drawPanel(
     panel.accentColor,
     compact,
   );
+
+  ctx.restore();
+}
+
+function drawNarrationBox(
+  ctx: CanvasRenderingContext2D,
+  lines: readonly string[],
+  accentColor: string,
+): void {
+  if (lines.length === 0) return;
+
+  const boxX = 12;
+  const boxY = 38;
+  const boxW = VIEWPORT_WIDTH - 24;
+  const lineHeight = 13;
+  const padY = 5;
+  const boxH = lines.length * lineHeight + padY * 2;
+
+  ctx.save();
+
+  // High-contrast dark ink manga narration box with white outer frame
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = INK_BLACK;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = INK_WHITE;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  // Subtle gold inner rule
+  ctx.strokeStyle = '#f5c542';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(boxX + 3, boxY + 3, boxW - 6, boxH - 6);
+
+  // Left accent bar
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(boxX + 4, boxY + 4, 3, boxH - 8);
+
+  ctx.fillStyle = INK_WHITE;
+  ctx.font = `800 10px ${MANGA_FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], boxX + 12, boxY + padY + lineHeight * (i + 0.5));
+  }
 
   ctx.restore();
 }
@@ -542,7 +592,10 @@ export function renderMangaCutscene(
 ): void {
   const { spec, elapsed, shakeIntensity } = cutscene;
   const progress = spec.duration > 0 ? Math.max(0, Math.min(1, elapsed / spec.duration)) : 1;
-  const layouts = getPanelLayouts(spec.panels.length);
+  const narrationLines = spec.narrationLines;
+  const hasNarration = Boolean(narrationLines && narrationLines.length > 0);
+  const panelTopY = hasNarration ? Math.min(92, 42 + narrationLines!.length * 13 + 10) : 44;
+  const layouts = getPanelLayouts(spec.panels.length, panelTopY);
   const compact = spec.panels.length >= 3;
 
   ctx.save();
@@ -586,6 +639,11 @@ export function renderMangaCutscene(
 
   // Wanted/Chapter header bar
   drawTopNameplate(ctx, cutscene);
+
+  // Story narration box directly below nameplate when narrationLines are provided
+  if (hasNarration && narrationLines) {
+    drawNarrationBox(ctx, narrationLines, spec.accentColor);
+  }
 
   // Giant skewed shonen SFX stamp ("咚！！" / "轟！！" / "完！！")
   drawSfxStamp(ctx, spec.sfxText, spec.accentColor, elapsed, frameTick);

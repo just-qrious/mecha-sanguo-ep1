@@ -7,6 +7,7 @@ import {
   shouldTriggerBossCutin,
   stepCutscene,
   type CutsceneKind,
+  type CutsceneSpec,
   type CutsceneState,
 } from '../src/game/cutscene';
 import { renderMangaCutscene } from '../src/render/mangaCutscene';
@@ -382,6 +383,63 @@ describe('Manga Cutscene State Machine (src/game/cutscene.ts)', () => {
       shouldTriggerBossCutin({ ...inRangeWorld, boss: { ...boss, alive: false, hp: 0 } }, null),
     ).toBeNull();
   });
+
+  it('10. story cutscenes provide bounded distinct narrationLines and >= 5.5s duration across intros, clears, and endings', () => {
+    const introNarrations = new Set<string>();
+    const mainRouteClearNarrations = new Set<string>();
+
+    for (const stageId of STAGE_IDS) {
+      const faction: FactionId =
+        stageId === 'route_wei' ? 'wei' : stageId === 'route_wu' ? 'wu' : 'shu';
+
+      const intro = createStageIntroCutscene(stageId, faction);
+      const introSpec: CutsceneSpec = intro.spec;
+      expect(introSpec.duration).toBeGreaterThanOrEqual(5.5);
+      expect(introSpec.narrationLines).toBeDefined();
+      const introLines: readonly string[] = introSpec.narrationLines!;
+      expect(introLines.length).toBeGreaterThanOrEqual(2);
+      expect(introLines.length).toBeLessThanOrEqual(3);
+      for (const line of introLines) {
+        expect(line.trim().length).toBeGreaterThan(0);
+        expect(line.length).toBeLessThanOrEqual(22);
+      }
+      introNarrations.add(introLines.join('\n'));
+
+      const clear = createStageClearCutscene(stageId, faction, 4800, 2);
+      const clearSpec: CutsceneSpec = clear.spec;
+      expect(clearSpec.duration).toBeGreaterThanOrEqual(5.5);
+      expect(clearSpec.narrationLines).toBeDefined();
+      const clearLines: readonly string[] = clearSpec.narrationLines!;
+      expect(clearLines.length).toBeGreaterThanOrEqual(2);
+      expect(clearLines.length).toBeLessThanOrEqual(3);
+      for (const line of clearLines) {
+        expect(line.trim().length).toBeGreaterThan(0);
+        expect(line.length).toBeLessThanOrEqual(22);
+      }
+      if (stageId === 'route_wei' || stageId === 'route_wu' || stageId === 'route_shu') {
+        mainRouteClearNarrations.add(clearLines.join('\n'));
+      }
+    }
+
+    // Every stage intro explains why its battle happens with distinct narration.
+    expect(introNarrations.size).toBe(STAGE_IDS.length);
+    // All 3 main routes have distinct stage-clear epilogues.
+    expect(mainRouteClearNarrations.size).toBe(3);
+
+    // Normal vs True victory endings both carry >= 2 non-empty narration lines and differ.
+    const normalEnding = createVictoryCutscene(false, 'wei', 12400);
+    const trueEnding = createVictoryCutscene(true, 'shu', 25800);
+    expect(normalEnding.spec.narrationLines).toBeDefined();
+    expect(trueEnding.spec.narrationLines).toBeDefined();
+    expect(normalEnding.spec.narrationLines!.length).toBeGreaterThanOrEqual(2);
+    expect(trueEnding.spec.narrationLines!.length).toBeGreaterThanOrEqual(2);
+    for (const line of [...normalEnding.spec.narrationLines!, ...trueEnding.spec.narrationLines!]) {
+      expect(line.trim().length).toBeGreaterThan(0);
+    }
+    expect(trueEnding.spec.narrationLines!.join('\n')).not.toBe(
+      normalEnding.spec.narrationLines!.join('\n'),
+    );
+  });
 });
 
 describe('Manga Cutscene Canvas Renderer (src/render/mangaCutscene.ts)', () => {
@@ -466,5 +524,69 @@ describe('Manga Cutscene Canvas Renderer (src/render/mangaCutscene.ts)', () => {
     }
 
     expect(seenKinds.size).toBe(5);
+  });
+
+  it('11. renderMangaCutscene draws every narrationLines entry via fillText with balanced save/restore and no transform resets', () => {
+    const customLines: readonly string[] = [
+      '董卓焚洛陽西逃，諸侯觀望不前。',
+      '曹操率夏侯精騎深入滎陽追擊！',
+    ];
+    const baseIntro = createStageIntroCutscene('route_wei', 'wei');
+    const customCutscene: CutsceneState = {
+      ...baseIntro,
+      elapsed: baseIntro.spec.duration * 0.75,
+      shakeIntensity: 0,
+      spec: {
+        ...baseIntro.spec,
+        narrationLines: customLines,
+      },
+    };
+
+    const customSpy = createMockCutsceneCanvas();
+    expect(() => renderMangaCutscene(customSpy.ctx, customCutscene, 30)).not.toThrow();
+
+    const customDrawnTexts = customSpy.fillText.mock.calls.map((call) => String(call[0]));
+    for (const line of customLines) {
+      expect(customDrawnTexts.some((text) => text.includes(line))).toBe(true);
+    }
+    expect(customSpy.save.mock.calls.length).toBeGreaterThan(0);
+    expect(customSpy.save.mock.calls.length).toBe(customSpy.restore.mock.calls.length);
+    expect(customSpy.setTransform).not.toHaveBeenCalled();
+    expect(customSpy.resetTransform).not.toHaveBeenCalled();
+
+    // Real stage intro narration lines are also rendered via fillText.
+    const realIntroBase = createStageIntroCutscene('route_shu', 'shu');
+    expect(realIntroBase.spec.narrationLines?.length ?? 0).toBeGreaterThanOrEqual(2);
+    const realIntro: CutsceneState = {
+      ...realIntroBase,
+      elapsed: realIntroBase.spec.duration * 0.75,
+      shakeIntensity: 0,
+    };
+    const realSpy = createMockCutsceneCanvas();
+    expect(() => renderMangaCutscene(realSpy.ctx, realIntro, 30)).not.toThrow();
+    const realDrawnTexts = realSpy.fillText.mock.calls.map((call) => String(call[0]));
+    for (const line of realIntro.spec.narrationLines!) {
+      expect(realDrawnTexts.some((text) => text.includes(line))).toBe(true);
+    }
+    expect(realSpy.save.mock.calls.length).toBe(realSpy.restore.mock.calls.length);
+    expect(realSpy.setTransform).not.toHaveBeenCalled();
+    expect(realSpy.resetTransform).not.toHaveBeenCalled();
+
+    // Cutscenes without narrationLines (e.g., boss cut-in) still render cleanly.
+    const bossCutin = createBossCutinCutscene('lubu');
+    const noNarration: CutsceneState = {
+      ...bossCutin,
+      elapsed: bossCutin.spec.duration * 0.5,
+      shakeIntensity: 0,
+      spec: {
+        ...bossCutin.spec,
+        narrationLines: undefined,
+      },
+    };
+    const bossSpy = createMockCutsceneCanvas();
+    expect(() => renderMangaCutscene(bossSpy.ctx, noNarration, 16)).not.toThrow();
+    expect(bossSpy.save.mock.calls.length).toBe(bossSpy.restore.mock.calls.length);
+    expect(bossSpy.setTransform).not.toHaveBeenCalled();
+    expect(bossSpy.resetTransform).not.toHaveBeenCalled();
   });
 });

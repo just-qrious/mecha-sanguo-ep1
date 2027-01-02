@@ -34,6 +34,7 @@ export interface CutsceneSpec {
   readonly subtitle: string;
   readonly sfxText: string;
   readonly stampText?: string;
+  readonly narrationLines?: readonly string[];
   readonly accentColor: string;
   readonly duration: number;
   readonly panels: readonly CutscenePanel[];
@@ -91,8 +92,13 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
         title: '滎陽追擊！曹操出陣！',
         subtitle: '董卓焚城西逃，曹操率夏侯兄弟追擊滎陽！',
         sfxText: '咚！！',
+        narrationLines: [
+          '董卓火燒洛陽，挾天子西逃長安！',
+          '諸侯怯戰不前，曹操怒率夏侯兄弟',
+          '連夜追擊滎陽，勢要截殺國賊！',
+        ],
         accentColor: FACTION_ACCENT_COLOR.wei,
-        duration: 3.6,
+        duration: 6.0,
         panels: [
           {
             spriteKey: 'caocao_mecha',
@@ -119,8 +125,13 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
         title: '汜水夜襲！江東猛虎！',
         subtitle: '聯軍受阻汜水關，江東孫堅夜襲迎戰華雄！',
         sfxText: '咚！！',
+        narrationLines: [
+          '十八路諸侯會盟討董，卻受阻汜水關！',
+          '西涼猛將華雄連斬聯軍數員大將，',
+          '江東猛虎孫堅挺身而出，夜襲關隘！',
+        ],
         accentColor: FACTION_ACCENT_COLOR.wu,
-        duration: 3.6,
+        duration: 6.0,
         panels: [
           {
             spriteKey: 'sunjian_mecha',
@@ -147,8 +158,13 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
         title: '虎牢天橋！三英戰呂布！',
         subtitle: '無雙呂布鎮守虎牢，劉關張三英決戰天橋！',
         sfxText: '咚！！',
+        narrationLines: [
+          '汜水關失守，董卓派出無雙戰神呂布',
+          '鎮守虎牢天橋！聯軍節節敗退之際，',
+          '劉備、關羽、張飛三兄弟拍馬迎戰！',
+        ],
         accentColor: FACTION_ACCENT_COLOR.shu,
-        duration: 3.6,
+        duration: 6.0,
         panels: [
           {
             spriteKey: 'liubei_mecha',
@@ -182,8 +198,13 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
         title: '洛陽焚城！連環討董！',
         subtitle: `${FACTION_HERO_NAME[faction]}領軍會師烈焰洛陽，直取董卓！`,
         sfxText: '轟！！',
+        narrationLines: [
+          '魏吳蜀三路突破重關，合圍烈焰洛陽！',
+          '王允與貂蟬暗佈連環計離間董卓呂布，',
+          '討伐暴虐相國嘅最終決戰一觸即發！',
+        ],
         accentColor: '#c92a2a',
-        duration: 3.6,
+        duration: 6.0,
         panels: [
           {
             spriteKey: FACTION_HERO_MECHA[faction],
@@ -299,27 +320,44 @@ export function createStageClearCutscene(
   let title: string;
   let epilogue: string;
   let caption: string;
+  let narrationLines: readonly string[];
 
   switch (stageId) {
     case 'route_wei':
       title = '滎陽突圍！魏軍立威！';
       epilogue = '曹操破伏兵回師會盟';
       caption = '合圍洛陽，時機將至！';
+      narrationLines = [
+        '曹操雖遭西涼伏兵阻截，仍硬破敵陣！',
+        '魏軍威名大振，各路諸侯響應會盟！',
+      ];
       break;
     case 'route_wu':
       title = '斬殺華雄！汜水關破！';
       epilogue = '孫堅威震諸侯，聯軍進軍虎牢';
       caption = '乘勝追擊，直指虎牢！';
+      narrationLines = [
+        '孫堅力斬華雄、奪得傳國玉璽！',
+        '聯軍士氣大振，大軍直逼虎牢天橋！',
+      ];
       break;
     case 'route_shu':
       title = '擊退呂布！虎牢大捷！';
       epilogue = '三英揚名天下，直逼洛陽城';
       caption = '洛陽決戰，就在眼前！';
+      narrationLines = [
+        '三英合力擊退呂布，虎牢天橋告破！',
+        '通往洛陽城嘅最後防線已經打開！',
+      ];
       break;
     case 'stage4_luoyang':
       title = '洛陽平定！大獲全勝！';
       epilogue = '董卓勢力瓦解';
       caption = '亂世新章，由此開啟！';
+      narrationLines = [
+        '烈焰洛陽重歸平靜，董卓勢力瓦解！',
+        '群雄並起嘅新時代正要展開！',
+      ];
       break;
   }
 
@@ -330,8 +368,9 @@ export function createStageClearCutscene(
     subtitle: `${epilogue} · 分數 ${safeScore} · 密寶 ${safeSecrets}/3`,
     sfxText: '咚！！',
     stampText: '待續…',
+    narrationLines,
     accentColor: FACTION_ACCENT_COLOR[faction],
-    duration: 3.6,
+    duration: 6.0,
     panels: [
       {
         spriteKey: FACTION_HERO_MECHA[faction],
@@ -366,8 +405,12 @@ export function createVictoryCutscene(
         subtitle: `總分 ${safeScore} · 三大密寶齊聚`,
         sfxText: '咚！！',
         stampText: '第一集・完',
+        narrationLines: [
+          '三大密寶齊聚，貂蟬連環奇謀徹底奏效！',
+          '呂布反戈討董，機甲三國傳奇震動天下！',
+        ],
         accentColor: '#d97706',
-        duration: 4.5,
+        duration: 6.0,
         panels: [
           {
             spriteKey: heroSprite,
@@ -404,8 +447,12 @@ export function createVictoryCutscene(
     subtitle: `總分 ${safeScore} · 亂世新章開啟`,
     sfxText: '完！！',
     stampText: '待續…',
+    narrationLines: [
+      '董卓伏誅洛陽平定，天下暫離暴政！',
+      '然而群雄割據未止，亂世新章正待續寫…',
+    ],
     accentColor: heroColor,
-    duration: 4.0,
+    duration: 5.5,
     panels: [
       {
         spriteKey: heroSprite,
