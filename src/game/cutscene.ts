@@ -6,6 +6,7 @@
  */
 
 import type { FactionId } from '../engine/types';
+import type { CutsceneImageKey } from '../render/cutsceneAtlas';
 import type { SpriteKey } from '../render/spriteAtlas';
 import { shouldWakeEnemy } from './level';
 import type { BossId, StageId, WorldState } from './worldTypes';
@@ -27,6 +28,17 @@ export interface CutscenePanel {
   readonly flipX?: boolean;
 }
 
+export interface ComicSpeechBubble {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly tailX: number;
+  readonly tailY: number;
+  readonly lines: readonly string[];
+  readonly enterAt: number;
+}
+
 export interface CutsceneSpec {
   readonly kind: CutsceneKind;
   readonly chapterLabel: string;
@@ -35,6 +47,8 @@ export interface CutsceneSpec {
   readonly sfxText: string;
   readonly stampText?: string;
   readonly narrationLines?: readonly string[];
+  readonly comicImageKey?: CutsceneImageKey;
+  readonly speechBubbles?: readonly ComicSpeechBubble[];
   readonly accentColor: string;
   readonly duration: number;
   readonly panels: readonly CutscenePanel[];
@@ -97,6 +111,39 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
           '諸侯怯戰不前，曹操怒率夏侯兄弟',
           '連夜追擊滎陽，勢要截殺國賊！',
         ],
+        comicImageKey: 'wei_intro',
+        speechBubbles: [
+          {
+            x: 8,
+            y: 6,
+            w: 120,
+            h: 38,
+            tailX: 74,
+            tailY: 78,
+            lines: ['燒晒洛陽！', '撤去長安！'],
+            enterAt: 0,
+          },
+          {
+            x: 148,
+            y: 6,
+            w: 128,
+            h: 38,
+            tailX: 190,
+            tailY: 82,
+            lines: ['諸侯咁驚？', '我曹操自己追！'],
+            enterAt: 0.16,
+          },
+          {
+            x: 294,
+            y: 6,
+            w: 124,
+            h: 38,
+            tailX: 356,
+            tailY: 86,
+            lines: ['夏侯兄弟，', '截住佢哋！'],
+            enterAt: 0.32,
+          },
+        ],
         accentColor: FACTION_ACCENT_COLOR.wei,
         duration: 6.0,
         panels: [
@@ -130,6 +177,39 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
           '西涼猛將華雄連斬聯軍數員大將，',
           '江東猛虎孫堅挺身而出，夜襲關隘！',
         ],
+        comicImageKey: 'wu_intro',
+        speechBubbles: [
+          {
+            x: 8,
+            y: 6,
+            w: 120,
+            h: 38,
+            tailX: 68,
+            tailY: 78,
+            lines: ['汜水關在此，', '誰敢來戰！'],
+            enterAt: 0,
+          },
+          {
+            x: 148,
+            y: 6,
+            w: 128,
+            h: 38,
+            tailX: 212,
+            tailY: 80,
+            lines: ['我江東孫堅', '出戰斬華雄！'],
+            enterAt: 0.16,
+          },
+          {
+            x: 294,
+            y: 6,
+            w: 124,
+            h: 38,
+            tailX: 356,
+            tailY: 82,
+            lines: ['程普、黃蓋，', '夜襲破門！'],
+            enterAt: 0.32,
+          },
+        ],
         accentColor: FACTION_ACCENT_COLOR.wu,
         duration: 6.0,
         panels: [
@@ -162,6 +242,39 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
           '汜水關失守，董卓派出無雙戰神呂布',
           '鎮守虎牢天橋！聯軍節節敗退之際，',
           '劉備、關羽、張飛三兄弟拍馬迎戰！',
+        ],
+        comicImageKey: 'shu_intro',
+        speechBubbles: [
+          {
+            x: 8,
+            y: 6,
+            w: 120,
+            h: 38,
+            tailX: 68,
+            tailY: 78,
+            lines: ['人中呂布！', '聯軍退散！'],
+            enterAt: 0,
+          },
+          {
+            x: 148,
+            y: 6,
+            w: 128,
+            h: 38,
+            tailX: 212,
+            tailY: 80,
+            lines: ['二弟、三弟，', '一齊頂住！'],
+            enterAt: 0.16,
+          },
+          {
+            x: 294,
+            y: 6,
+            w: 124,
+            h: 38,
+            tailX: 356,
+            tailY: 82,
+            lines: ['劉關張三英，', '殺向天橋！'],
+            enterAt: 0.32,
+          },
         ],
         accentColor: FACTION_ACCENT_COLOR.shu,
         duration: 6.0,
@@ -202,6 +315,39 @@ export function createStageIntroCutscene(stageId: StageId, faction: FactionId): 
           '魏吳蜀三路突破重關，合圍烈焰洛陽！',
           '王允與貂蟬暗佈連環計離間董卓呂布，',
           '討伐暴虐相國嘅最終決戰一觸即發！',
+        ],
+        comicImageKey: 'luoyang_intro',
+        speechBubbles: [
+          {
+            x: 8,
+            y: 6,
+            w: 122,
+            h: 38,
+            tailX: 68,
+            tailY: 80,
+            lines: ['魏吳蜀三軍', '合圍洛陽！'],
+            enterAt: 0,
+          },
+          {
+            x: 148,
+            y: 6,
+            w: 128,
+            h: 38,
+            tailX: 212,
+            tailY: 80,
+            lines: ['連環計啟動，', '離間呂布！'],
+            enterAt: 0.16,
+          },
+          {
+            x: 294,
+            y: 6,
+            w: 124,
+            h: 38,
+            tailX: 356,
+            tailY: 82,
+            lines: ['放馬過嚟！', '洛陽係我嘅！'],
+            enterAt: 0.32,
+          },
         ],
         accentColor: '#c92a2a',
         duration: 6.0,
@@ -321,6 +467,8 @@ export function createStageClearCutscene(
   let epilogue: string;
   let caption: string;
   let narrationLines: readonly string[];
+  let comicImageKey: CutsceneImageKey | undefined;
+  let speechBubbles: readonly ComicSpeechBubble[] | undefined;
 
   switch (stageId) {
     case 'route_wei':
@@ -331,6 +479,29 @@ export function createStageClearCutscene(
         '曹操雖遭西涼伏兵阻截，仍硬破敵陣！',
         '魏軍威名大振，各路諸侯響應會盟！',
       ];
+      comicImageKey = 'wei_clear';
+      speechBubbles = [
+        {
+          x: 162,
+          y: 8,
+          w: 124,
+          h: 36,
+          tailX: 152,
+          tailY: 54,
+          lines: ['滎陽伏兵已破！'],
+          enterAt: 0,
+        },
+        {
+          x: 296,
+          y: 8,
+          w: 122,
+          h: 38,
+          tailX: 354,
+          tailY: 86,
+          lines: ['各路諸侯', '舉旗會盟討董！'],
+          enterAt: 0.22,
+        },
+      ];
       break;
     case 'route_wu':
       title = '斬殺華雄！汜水關破！';
@@ -340,6 +511,29 @@ export function createStageClearCutscene(
         '孫堅力斬華雄、奪得傳國玉璽！',
         '聯軍士氣大振，大軍直逼虎牢天橋！',
       ];
+      comicImageKey = 'wu_clear';
+      speechBubbles = [
+        {
+          x: 14,
+          y: 6,
+          w: 170,
+          h: 36,
+          tailX: 100,
+          tailY: 76,
+          lines: ['斬殺華雄！古井得玉璽！'],
+          enterAt: 0,
+        },
+        {
+          x: 234,
+          y: 6,
+          w: 180,
+          h: 36,
+          tailX: 318,
+          tailY: 78,
+          lines: ['全軍士氣大振，直逼虎牢！'],
+          enterAt: 0.22,
+        },
+      ];
       break;
     case 'route_shu':
       title = '擊退呂布！虎牢大捷！';
@@ -348,6 +542,29 @@ export function createStageClearCutscene(
       narrationLines = [
         '三英合力擊退呂布，虎牢天橋告破！',
         '通往洛陽城嘅最後防線已經打開！',
+      ];
+      comicImageKey = 'shu_clear';
+      speechBubbles = [
+        {
+          x: 14,
+          y: 6,
+          w: 172,
+          h: 36,
+          tailX: 102,
+          tailY: 78,
+          lines: ['可惡…暫且撤退！'],
+          enterAt: 0,
+        },
+        {
+          x: 236,
+          y: 6,
+          w: 178,
+          h: 36,
+          tailX: 320,
+          tailY: 78,
+          lines: ['虎牢關破！洛陽就在前面！'],
+          enterAt: 0.22,
+        },
       ];
       break;
     case 'stage4_luoyang':
@@ -369,6 +586,8 @@ export function createStageClearCutscene(
     sfxText: '咚！！',
     stampText: '待續…',
     narrationLines,
+    comicImageKey,
+    speechBubbles,
     accentColor: FACTION_ACCENT_COLOR[faction],
     duration: 6.0,
     panels: [
@@ -408,6 +627,39 @@ export function createVictoryCutscene(
         narrationLines: [
           '三大密寶齊聚，貂蟬連環奇謀徹底奏效！',
           '呂布反戈討董，機甲三國傳奇震動天下！',
+        ],
+        comicImageKey: 'victory_true',
+        speechBubbles: [
+          {
+            x: 8,
+            y: 6,
+            w: 122,
+            h: 38,
+            tailX: 68,
+            tailY: 80,
+            lines: ['三大密寶齊聚，', '連環計成！'],
+            enterAt: 0,
+          },
+          {
+            x: 148,
+            y: 6,
+            w: 128,
+            h: 38,
+            tailX: 212,
+            tailY: 80,
+            lines: ['董賊受死！'],
+            enterAt: 0.2,
+          },
+          {
+            x: 294,
+            y: 6,
+            w: 124,
+            h: 38,
+            tailX: 356,
+            tailY: 82,
+            lines: ['亂世重光！', '傳奇大捷！'],
+            enterAt: 0.42,
+          },
         ],
         accentColor: '#d97706',
         duration: 6.0,

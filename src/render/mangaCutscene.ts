@@ -11,7 +11,8 @@
  */
 
 import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from '../engine/types';
-import type { CutscenePanel, CutsceneState } from '../game/cutscene';
+import type { ComicSpeechBubble, CutscenePanel, CutsceneState } from '../game/cutscene';
+import { getLoadedCutsceneImage } from './cutsceneAtlas';
 import { getLoadedSprite } from './spriteAtlas';
 
 const MANGA_FONT_FAMILY = '"Noto Sans TC", "Microsoft JhengHei", sans-serif';
@@ -582,6 +583,186 @@ function drawSkipHint(ctx: CanvasRenderingContext2D, frameTick: number): void {
   ctx.restore();
 }
 
+function drawComicSpeechBubble(
+  ctx: CanvasRenderingContext2D,
+  bubble: ComicSpeechBubble,
+  progress: number,
+): void {
+  if (progress < bubble.enterAt) return;
+  const localT = Math.min(1, (progress - bubble.enterAt) / 0.12);
+  const pop = 0.84 + easeOutBack(localT) * 0.16;
+
+  const { x, y, w, h, tailX, tailY, lines } = bubble;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const r = Math.min(10, h / 2);
+
+  // Tail base sits on the bottom edge of the bubble pointing toward (tailX, tailY)
+  const baseCenterX = Math.max(x + r + 4, Math.min(x + w - r - 4, tailX));
+  const baseLeftX = Math.max(x + r, baseCenterX - 6);
+  const baseRightX = Math.min(x + w - r, baseCenterX + 6);
+  const bottomY = y + h;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pop, pop);
+  ctx.translate(-cx, -cy);
+
+  // Subtle drop shadow
+  ctx.fillStyle = INK_BLACK;
+  ctx.globalAlpha = 0.3;
+  ctx.beginPath();
+  ctx.moveTo(x + r + 2, y + 2);
+  ctx.lineTo(x + w - r + 2, y + 2);
+  ctx.quadraticCurveTo(x + w + 2, y + 2, x + w + 2, y + r + 2);
+  ctx.lineTo(x + w + 2, bottomY - r + 2);
+  ctx.quadraticCurveTo(x + w + 2, bottomY + 2, x + w - r + 2, bottomY + 2);
+  ctx.lineTo(x + r + 2, bottomY + 2);
+  ctx.quadraticCurveTo(x + 2, bottomY + 2, x + 2, bottomY - r + 2);
+  ctx.lineTo(x + 2, y + r + 2);
+  ctx.quadraticCurveTo(x + 2, y + 2, x + r + 2, y + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Tail triangle fill (drawn behind rounded rect border overlap)
+  ctx.beginPath();
+  ctx.moveTo(baseLeftX, bottomY - 2);
+  ctx.lineTo(tailX, tailY);
+  ctx.lineTo(baseRightX, bottomY - 2);
+  ctx.closePath();
+  ctx.fillStyle = INK_WHITE;
+  ctx.fill();
+  ctx.strokeStyle = INK_BLACK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Rounded-rect comic bubble body
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, bottomY - r);
+  ctx.quadraticCurveTo(x + w, bottomY, x + w - r, bottomY);
+  ctx.lineTo(baseRightX, bottomY);
+  ctx.lineTo(baseLeftX, bottomY);
+  ctx.lineTo(x + r, bottomY);
+  ctx.quadraticCurveTo(x, bottomY, x, bottomY - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fillStyle = INK_WHITE;
+  ctx.fill();
+  ctx.strokeStyle = INK_BLACK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Erase inner seam between bubble body and tail
+  ctx.fillStyle = INK_WHITE;
+  ctx.fillRect(baseLeftX + 1, bottomY - 3, Math.max(1, baseRightX - baseLeftX - 2), 5);
+
+  // Draw speech lines centered inside bubble
+  const fontSize = lines.length === 1 ? 10 : 10;
+  const lineSpacing = 13;
+  const totalTextH = lines.length * lineSpacing;
+  const startY = y + (h - totalTextH) / 2 + lineSpacing / 2;
+
+  ctx.fillStyle = INK_BLACK;
+  ctx.font = `900 ${fontSize}px ${MANGA_FONT_FAMILY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], cx, startY + i * lineSpacing);
+  }
+
+  ctx.restore();
+}
+
+function drawFullPageComicCutscene(
+  ctx: CanvasRenderingContext2D,
+  comicImg: HTMLImageElement,
+  cutscene: Readonly<CutsceneState>,
+  frameTick: number,
+): void {
+  const { spec, elapsed, shakeIntensity } = cutscene;
+  const progress = spec.duration > 0 ? Math.max(0, Math.min(1, elapsed / spec.duration)) : 1;
+
+  ctx.save();
+
+  if (shakeIntensity > 0) {
+    const shakeX = Math.sin(frameTick * 1.9) * shakeIntensity * 0.6;
+    const shakeY = Math.cos(frameTick * 2.3) * shakeIntensity * 0.4;
+    ctx.translate(shakeX, shakeY);
+  }
+
+  // Full-bleed color manga illustration
+  ctx.drawImage(comicImg, -4, -4, VIEWPORT_WIDTH + 8, VIEWPORT_HEIGHT + 8);
+
+  // Subtle ink border around full page
+  ctx.strokeStyle = INK_BLACK;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, VIEWPORT_WIDTH - 3, VIEWPORT_HEIGHT - 3);
+
+  // Staggered white comic speech bubbles in top headroom
+  const bubbles = spec.speechBubbles;
+  if (bubbles && bubbles.length > 0) {
+    for (let i = 0; i < bubbles.length; i++) {
+      drawComicSpeechBubble(ctx, bubbles[i], progress);
+    }
+  }
+
+  // Compact bottom-left black-and-gold chapter plate
+  const plateLabel = `${spec.chapterLabel}・${spec.title}`;
+  const plateW = Math.min(268, Math.max(130, plateLabel.length * 10 + 18));
+  const plateH = 20;
+  const plateX = 8;
+  const plateY = VIEWPORT_HEIGHT - plateH - 18;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = INK_BLACK;
+  ctx.fillRect(plateX, plateY, plateW, plateH);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#f5c542';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(plateX, plateY, plateW, plateH);
+  ctx.fillStyle = '#ffe8a3';
+  ctx.font = `900 10px ${MANGA_FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(plateLabel, plateX + 8, plateY + plateH / 2 + 0.5);
+  ctx.restore();
+
+  // Bottom-right SFX / end-page stamp
+  if (spec.stampText && spec.stampText.trim().length > 0) {
+    drawEndStamp(ctx, spec.stampText);
+  } else if (spec.sfxText.trim().length > 0) {
+    ctx.save();
+    const slam = Math.min(1, elapsed / 0.16);
+    const scale = 1.25 - slam * 0.25;
+    ctx.translate(VIEWPORT_WIDTH - 46, VIEWPORT_HEIGHT - 30);
+    ctx.rotate(-0.12);
+    ctx.scale(scale, scale);
+    ctx.font = `900 20px ${MANGA_FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.strokeText(spec.sfxText, 1, 1);
+    ctx.strokeStyle = INK_WHITE;
+    ctx.lineWidth = 3;
+    ctx.strokeText(spec.sfxText, 0, 0);
+    ctx.fillStyle = spec.accentColor;
+    ctx.fillText(spec.sfxText, 0, 0);
+    ctx.restore();
+  }
+
+  // Subtle pulsing skip prompt
+  drawSkipHint(ctx, frameTick);
+
+  ctx.restore();
+}
+
 /**
  * Render the active Japanese shonen manga cutscene over the full logical viewport.
  */
@@ -591,6 +772,12 @@ export function renderMangaCutscene(
   frameTick: number,
 ): void {
   const { spec, elapsed, shakeIntensity } = cutscene;
+  const comicImg = spec.comicImageKey ? getLoadedCutsceneImage(spec.comicImageKey) : null;
+  if (comicImg !== null) {
+    drawFullPageComicCutscene(ctx, comicImg, cutscene, frameTick);
+    return;
+  }
+
   const progress = spec.duration > 0 ? Math.max(0, Math.min(1, elapsed / spec.duration)) : 1;
   const narrationLines = spec.narrationLines;
   const hasNarration = Boolean(narrationLines && narrationLines.length > 0);

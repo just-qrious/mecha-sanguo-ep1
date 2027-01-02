@@ -6,10 +6,18 @@ import {
   createVictoryCutscene,
   shouldTriggerBossCutin,
   stepCutscene,
+  type ComicSpeechBubble,
   type CutsceneKind,
   type CutsceneSpec,
   type CutsceneState,
 } from '../src/game/cutscene';
+import {
+  CUTSCENE_IMAGE_MANIFEST,
+  getLoadedCutsceneImage,
+  preloadCutsceneAtlas,
+  setCutsceneAtlasOverride,
+  type CutsceneImageKey,
+} from '../src/render/cutsceneAtlas';
 import { renderMangaCutscene } from '../src/render/mangaCutscene';
 import {
   setSpriteAtlasOverride,
@@ -166,6 +174,7 @@ function makeMockLoadedImage(): HTMLImageElement {
 describe('Manga Cutscene State Machine (src/game/cutscene.ts)', () => {
   afterEach(() => {
     setSpriteAtlasOverride(null);
+    setCutsceneAtlasOverride(null);
   });
 
   it('1. createStageIntroCutscene builds valid manga intro specs for all 4 stages and faction-specific Stage 4 hero', () => {
@@ -440,11 +449,128 @@ describe('Manga Cutscene State Machine (src/game/cutscene.ts)', () => {
       normalEnding.spec.narrationLines!.join('\n'),
     );
   });
+
+  it('12. cutsceneAtlas exposes all 8 comic page manifest entries and deterministic preload/override lookup', () => {
+    const expectedKeys: readonly CutsceneImageKey[] = [
+      'wei_intro',
+      'wei_clear',
+      'wu_intro',
+      'wu_clear',
+      'shu_intro',
+      'shu_clear',
+      'luoyang_intro',
+      'victory_true',
+    ];
+
+    expect(Object.keys(CUTSCENE_IMAGE_MANIFEST).sort()).toEqual([...expectedKeys].sort());
+    for (const key of expectedKeys) {
+      expect(CUTSCENE_IMAGE_MANIFEST[key]).toBe(`cutscenes/${key}.jpg`);
+    }
+
+    // Safe no-op in headless/Node environments without DOM Image decoding.
+    expect(() => preloadCutsceneAtlas('/')).not.toThrow();
+    expect(getLoadedCutsceneImage('wei_intro')).toBeNull();
+
+    const loadedComic = {
+      complete: true,
+      naturalWidth: 1280,
+      naturalHeight: 720,
+    } as unknown as HTMLImageElement;
+    const incompleteComic = {
+      complete: false,
+      naturalWidth: 0,
+      naturalHeight: 0,
+    } as unknown as HTMLImageElement;
+
+    setCutsceneAtlasOverride({
+      wei_intro: loadedComic,
+      wu_intro: incompleteComic,
+      shu_intro: null,
+    });
+    expect(getLoadedCutsceneImage('wei_intro')).toBe(loadedComic);
+    expect(getLoadedCutsceneImage('wu_intro')).toBeNull();
+    expect(getLoadedCutsceneImage('shu_intro')).toBeNull();
+
+    setCutsceneAtlasOverride(null);
+    expect(getLoadedCutsceneImage('wei_intro')).toBeNull();
+  });
+
+  it('13. all 4 stage intros, 3 main route clears, and victory_true define valid comicImageKey and bounded speechBubbles', () => {
+    const expectedCutscenes: ReadonlyArray<{
+      label: string;
+      state: CutsceneState;
+      expectedKey: CutsceneImageKey;
+    }> = [
+      { label: 'route_wei intro', state: createStageIntroCutscene('route_wei', 'wei'), expectedKey: 'wei_intro' },
+      { label: 'route_wu intro', state: createStageIntroCutscene('route_wu', 'wu'), expectedKey: 'wu_intro' },
+      { label: 'route_shu intro', state: createStageIntroCutscene('route_shu', 'shu'), expectedKey: 'shu_intro' },
+      {
+        label: 'stage4_luoyang intro',
+        state: createStageIntroCutscene('stage4_luoyang', 'shu'),
+        expectedKey: 'luoyang_intro',
+      },
+      {
+        label: 'route_wei clear',
+        state: createStageClearCutscene('route_wei', 'wei', 5200, 1),
+        expectedKey: 'wei_clear',
+      },
+      {
+        label: 'route_wu clear',
+        state: createStageClearCutscene('route_wu', 'wu', 6100, 2),
+        expectedKey: 'wu_clear',
+      },
+      {
+        label: 'route_shu clear',
+        state: createStageClearCutscene('route_shu', 'shu', 7400, 3),
+        expectedKey: 'shu_clear',
+      },
+      {
+        label: 'victory_true',
+        state: createVictoryCutscene(true, 'shu', 26000),
+        expectedKey: 'victory_true',
+      },
+    ];
+
+    for (const { state, expectedKey } of expectedCutscenes) {
+      expect(state.spec.comicImageKey).toBe(expectedKey);
+      expect(CUTSCENE_IMAGE_MANIFEST).toHaveProperty(state.spec.comicImageKey!);
+
+      const bubbles: readonly ComicSpeechBubble[] | undefined = state.spec.speechBubbles;
+      expect(bubbles).toBeDefined();
+      expect(bubbles!.length).toBeGreaterThanOrEqual(2);
+
+      let prevEnterAt = -1;
+      for (const bubble of bubbles!) {
+        expect(bubble.x).toBeGreaterThanOrEqual(0);
+        expect(bubble.y).toBeGreaterThanOrEqual(0);
+        expect(bubble.w).toBeGreaterThan(0);
+        expect(bubble.h).toBeGreaterThan(0);
+        expect(bubble.x + bubble.w).toBeLessThanOrEqual(VIEWPORT_WIDTH);
+        expect(bubble.y + bubble.h).toBeLessThanOrEqual(VIEWPORT_HEIGHT);
+        expect(bubble.tailX).toBeGreaterThanOrEqual(0);
+        expect(bubble.tailX).toBeLessThanOrEqual(VIEWPORT_WIDTH);
+        expect(bubble.tailY).toBeGreaterThanOrEqual(0);
+        expect(bubble.tailY).toBeLessThanOrEqual(VIEWPORT_HEIGHT);
+
+        expect(bubble.lines.length).toBeGreaterThanOrEqual(1);
+        expect(bubble.lines.length).toBeLessThanOrEqual(2);
+        for (const line of bubble.lines) {
+          expect(line.trim().length).toBeGreaterThan(0);
+        }
+
+        expect(bubble.enterAt).toBeGreaterThanOrEqual(0);
+        expect(bubble.enterAt).toBeLessThan(1);
+        expect(bubble.enterAt).toBeGreaterThanOrEqual(prevEnterAt);
+        prevEnterAt = bubble.enterAt;
+      }
+    }
+  });
 });
 
 describe('Manga Cutscene Canvas Renderer (src/render/mangaCutscene.ts)', () => {
   afterEach(() => {
     setSpriteAtlasOverride(null);
+    setCutsceneAtlasOverride(null);
   });
 
   it('7. renderMangaCutscene balances save/restore, never calls setTransform/resetTransform, and draws manga speed lines, clipped panels, and double-stroked text', () => {
@@ -588,5 +714,56 @@ describe('Manga Cutscene Canvas Renderer (src/render/mangaCutscene.ts)', () => {
     expect(bossSpy.save.mock.calls.length).toBe(bossSpy.restore.mock.calls.length);
     expect(bossSpy.setTransform).not.toHaveBeenCalled();
     expect(bossSpy.resetTransform).not.toHaveBeenCalled();
+  });
+
+  it('14. renderMangaCutscene draws loaded full-page comic image + visible speechBubbles, and falls back to procedural manga when unloaded', () => {
+    const baseIntro = createStageIntroCutscene('route_wei', 'wei');
+    expect(baseIntro.spec.comicImageKey).toBe('wei_intro');
+    expect(baseIntro.spec.speechBubbles?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+    const lateCutscene: CutsceneState = {
+      ...baseIntro,
+      elapsed: baseIntro.spec.duration,
+      shakeIntensity: 0,
+    };
+
+    const mockComicImg = {
+      complete: true,
+      naturalWidth: 1280,
+      naturalHeight: 720,
+    } as unknown as HTMLImageElement;
+
+    // Loaded comic page -> draws full comic page via drawImage and every visible bubble line via fillText.
+    setCutsceneAtlasOverride({ wei_intro: mockComicImg });
+    const comicSpy = createMockCutsceneCanvas();
+    expect(() => renderMangaCutscene(comicSpy.ctx, lateCutscene, 30)).not.toThrow();
+
+    expect(comicSpy.drawImage).toHaveBeenCalled();
+    expect(comicSpy.drawImage.mock.calls.some((call) => call[0] === mockComicImg)).toBe(true);
+
+    const comicDrawnTexts = comicSpy.fillText.mock.calls.map((call) => String(call[0]));
+    for (const bubble of lateCutscene.spec.speechBubbles!) {
+      for (const line of bubble.lines) {
+        expect(comicDrawnTexts.some((text) => text.includes(line))).toBe(true);
+      }
+    }
+    expect(comicSpy.save.mock.calls.length).toBeGreaterThan(0);
+    expect(comicSpy.save.mock.calls.length).toBe(comicSpy.restore.mock.calls.length);
+    expect(comicSpy.setTransform).not.toHaveBeenCalled();
+    expect(comicSpy.resetTransform).not.toHaveBeenCalled();
+
+    // Unloaded comic page (override cleared) -> cleanly falls back to procedural manga renderer.
+    setCutsceneAtlasOverride(null);
+    setSpriteAtlasOverride(null);
+    const fallbackSpy = createMockCutsceneCanvas();
+    expect(() => renderMangaCutscene(fallbackSpy.ctx, lateCutscene, 30)).not.toThrow();
+
+    expect(fallbackSpy.drawImage).not.toHaveBeenCalled();
+    expect(fallbackSpy.clip.mock.calls.length).toBeGreaterThan(0);
+    expect(fallbackSpy.stroke.mock.calls.length).toBeGreaterThan(0);
+    expect(fallbackSpy.fillText.mock.calls.length).toBeGreaterThan(0);
+    expect(fallbackSpy.save.mock.calls.length).toBe(fallbackSpy.restore.mock.calls.length);
+    expect(fallbackSpy.setTransform).not.toHaveBeenCalled();
+    expect(fallbackSpy.resetTransform).not.toHaveBeenCalled();
   });
 });

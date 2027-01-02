@@ -26,6 +26,7 @@ import {
 } from './game/cutscene';
 import { createInitialWorldState, startStage, stepWorld, togglePause } from './game/world';
 import type { BossId, GameScreen, StageId, WorldEvent, WorldState } from './game/worldTypes';
+import { preloadCutsceneAtlas } from './render/cutsceneAtlas';
 import { renderMangaCutscene } from './render/mangaCutscene';
 import { configureHdCanvas, renderWorld } from './render/renderer';
 import { preloadSpriteAtlas } from './render/spriteAtlas';
@@ -71,6 +72,7 @@ function main(): void {
   }
   configureHdCanvas(canvas, ctx);
   preloadSpriteAtlas(import.meta.env.BASE_URL);
+  preloadCutsceneAtlas(import.meta.env.BASE_URL);
 
   const overlay = getRequiredElement<HTMLElement>('ui-overlay');
   const btnPause = getRequiredElement<HTMLButtonElement>('btn-pause');
